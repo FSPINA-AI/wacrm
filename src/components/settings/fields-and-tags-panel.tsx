@@ -26,7 +26,12 @@ export function FieldsAndTagsPanel() {
         description={t('description')}
       />
       <TagManager />
-      {canEditSettings ? <CustomFieldsSettings /> : null}
+      {canEditSettings ? (
+        <>
+          <CustomFieldsSettings entity="contact" />
+          <CustomFieldsSettings entity="lead" />
+        </>
+      ) : null}
     </section>
   );
 }

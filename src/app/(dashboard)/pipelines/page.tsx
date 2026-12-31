@@ -104,7 +104,7 @@ export default function PipelinesPage() {
     async (pipelineId: string) => {
       const { data } = await supabase
         .from("deals")
-        .select("*, contact:contacts(*), assignee:profiles!deals_assigned_to_fkey(*)")
+        .select("*, contact:contacts(*), assignee:profiles!deals_assigned_to_fkey(*), tasks(id, due_at, all_day, status)")
         .eq("pipeline_id", pipelineId)
         .order("created_at", { ascending: false });
       return (data ?? []) as Deal[];
@@ -249,6 +249,26 @@ export default function PipelinesPage() {
     setDefaultStageId(deal.stage_id);
     setDealFormOpen(true);
   }, []);
+
+  // /pipelines?deal=<id> (used by the calendar) opens that lead.
+  const linkHandled = useRef(false);
+  useEffect(() => {
+    if (loading || linkHandled.current) return;
+    linkHandled.current = true;
+    const dealId = new URLSearchParams(window.location.search).get("deal");
+    if (!dealId) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    void (async () => {
+      const { data } = await supabase
+        .from("deals")
+        .select("*, contact:contacts(*)")
+        .eq("id", dealId)
+        .maybeSingle();
+      if (!data) return;
+      setSelectedPipelineId((data as Deal).pipeline_id);
+      handleEditDeal(data as Deal);
+    })();
+  }, [loading, supabase, handleEditDeal]);
 
   async function handleCreatePipeline() {
     const name = newPipelineName.trim();

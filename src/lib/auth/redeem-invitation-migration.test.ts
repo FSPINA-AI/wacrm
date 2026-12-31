@@ -14,6 +14,8 @@ const tablesWithoutDomainData = new Set([
   "account_invitations",
   "member_presence",
   "pending_message_statuses",
+  // Seeded on signup (migration 900), so it never means the user has data.
+  "task_types",
 ]);
 
 function accountScopedTables(): Set<string> {

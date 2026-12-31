@@ -38,6 +38,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { FieldInputs, useEntityFields } from "@/components/fields/field-inputs";
+import { CallRecorder } from "@/components/calls/call-recorder";
+import { LeadTasks } from "@/components/tasks/lead-tasks";
 
 interface DealFormProps {
   open: boolean;
@@ -59,6 +62,7 @@ export function DealForm({
   onSaved,
 }: DealFormProps) {
   const t = useTranslations("Pipelines.form");
+  const tFields = useTranslations("Fields");
   const supabase = createClient();
   const { accountId, defaultCurrency } = useAuth();
 
@@ -79,6 +83,11 @@ export function DealForm({
   const [linkedConversation, setLinkedConversation] =
     useState<Conversation | null>(null);
 
+  const leadFields = useEntityFields("lead", deal?.id ?? null, open);
+  const contactFields = useEntityFields("contact", contactId || null, open && !!contactId);
+
+  // Remounts the task list when a call completes one of its tasks.
+  const [tasksVersion, setTasksVersion] = useState(0);
   const [saving, setSaving] = useState(false);
   const [statusAction, setStatusAction] = useState<DealStatus | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -201,6 +210,7 @@ export function DealForm({
       expected_close_date: expectedCloseDate || null,
     };
 
+    let dealId = deal?.id;
     if (deal) {
       const { error } = await supabase
         .from("deals")
@@ -226,14 +236,25 @@ export function DealForm({
         setSaving(false);
         return;
       }
-      const { error } = await supabase
+      const { data: created, error } = await supabase
         .from("deals")
-        .insert({ ...payload, user_id: user.id, account_id: accountId, status: "open" });
+        .insert({ ...payload, user_id: user.id, account_id: accountId, status: "open" })
+        .select("id")
+        .single();
+      dealId = created?.id;
       if (error) {
         toast.error(t("toastFailedCreate"));
         setSaving(false);
         return;
       }
+    }
+
+    try {
+      if (dealId) await leadFields.save(dealId);
+      await contactFields.save(contactId);
+    } catch (error) {
+      console.error("[deal-form] fields", error);
+      toast.error(tFields("saveFailed"));
     }
 
     setSaving(false);
@@ -280,7 +301,7 @@ export function DealForm({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="bg-popover border-border text-popover-foreground sm:max-w-lg w-full p-0"
+        className="bg-popover border-border text-popover-foreground w-full p-0 data-[side=right]:sm:max-w-xl"
       >
         <div className="flex h-full flex-col">
           <SheetHeader className="border-b border-border/50 p-4">
@@ -336,6 +357,37 @@ export function DealForm({
                 </Link>
               )}
             </div>
+
+            {deal && (
+              <>
+                <LeadTasks key={tasksVersion} deal={deal} people={profiles} onChanged={onSaved} />
+                <CallRecorder
+                  deal={deal}
+                  onTaskDone={() => {
+                    setTasksVersion((v) => v + 1);
+                    onSaved();
+                  }}
+                />
+              </>
+            )}
+
+            {leadFields.fields.length > 0 && (
+              <section className="space-y-3 rounded-lg border border-border p-3">
+                <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  {tFields("leadData")}
+                </h3>
+                <FieldInputs idPrefix="lead" fields={leadFields.fields} values={leadFields.values} onChange={leadFields.setValue} />
+              </section>
+            )}
+
+            {contactId && contactFields.fields.length > 0 && (
+              <section className="space-y-3 rounded-lg border border-border p-3">
+                <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  {tFields("contactData")}
+                </h3>
+                <FieldInputs idPrefix="contact" fields={contactFields.fields} values={contactFields.values} onChange={contactFields.setValue} />
+              </section>
+            )}
 
             <div className="grid grid-cols-[1fr_110px] gap-3">
               <div className="grid gap-2">

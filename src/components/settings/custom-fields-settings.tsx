@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/card';
 import { useTranslations } from 'next-intl';
 import { CustomFieldsPanel } from '@/components/contacts/custom-fields-manager';
+import type { FieldEntity } from '@/lib/fields/fields';
 import { SettingsChip } from './settings-chip';
 
 /**
@@ -19,26 +20,27 @@ import { SettingsChip } from './settings-chip';
  * via a dialog). Writes are admin-gated by the caller and enforced by
  * `custom_fields` RLS.
  */
-export function CustomFieldsSettings() {
+export function CustomFieldsSettings({ entity }: { entity: FieldEntity }) {
   const t = useTranslations('Settings.tagsAndFields');
+  const tFields = useTranslations('Fields');
   
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-foreground">
           <SlidersHorizontal className="size-4 text-primary" />
-          {t('fieldsTitle')}
+          {entity === 'lead' ? tFields('leadTitle') : tFields('contactTitle')}
           <SettingsChip variant="admin" className="font-medium">
             <Shield />
             {t('adminRole')}
           </SettingsChip>
         </CardTitle>
         <CardDescription className="text-muted-foreground">
-          {t('fieldsDesc')}
+          {entity === 'lead' ? tFields('leadDesc') : t('fieldsDesc')}
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <CustomFieldsPanel />
+        <CustomFieldsPanel entity={entity} />
       </CardContent>
     </Card>
   );

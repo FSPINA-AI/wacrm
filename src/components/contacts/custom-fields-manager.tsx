@@ -16,6 +16,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import {
+  FIELD_TABLES,
+  FIELD_TYPES,
+  fieldChoices,
+  parseChoices,
+  type FieldEntity,
+  type FieldType,
+} from '@/lib/fields/fields';
 
 interface CustomFieldsManagerProps {
   open: boolean;
@@ -54,14 +62,22 @@ export function CustomFieldsManager({
  * this only manages the field catalogue. Admin+ gated by the caller — the
  * `custom_fields` RLS also rejects non-admin writes as defense in depth.
  */
-export function CustomFieldsPanel() {
+export function CustomFieldsPanel({
+  entity = 'contact',
+}: {
+  entity?: FieldEntity;
+}) {
   const t = useTranslations('Contacts.customFields');
+  const tFields = useTranslations('Fields');
+  const table = FIELD_TABLES[entity].fields;
   const supabase = createClient();
   const { user, accountId } = useAuth();
 
   const [fields, setFields] = useState<CustomField[]>([]);
   const [loading, setLoading] = useState(true);
   const [newName, setNewName] = useState('');
+  const [newType, setNewType] = useState<FieldType>('text');
+  const [newOptions, setNewOptions] = useState('');
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -69,12 +85,13 @@ export function CustomFieldsPanel() {
     if (!accountId) return;
     setLoading(true);
     const { data } = await supabase
-      .from('custom_fields')
+      .from(table)
       .select('*')
+      .order('position')
       .order('field_name');
     setFields((data as CustomField[] | null) ?? []);
     setLoading(false);
-  }, [supabase, accountId]);
+  }, [supabase, accountId, table]);
 
   // Load the field list on mount once the account is known. The setters
   // inside fetchFields run after the Supabase await — not synchronously in
@@ -106,10 +123,18 @@ export function CustomFieldsPanel() {
       return;
     }
 
+    const options = parseChoices(newOptions);
+    if (newType === 'select' && !options.length) {
+      toast.error(tFields('optionsRequired'));
+      return;
+    }
+
     setCreating(true);
-    const { error } = await supabase.from('custom_fields').insert({
+    const { error } = await supabase.from(table).insert({
       field_name: name,
-      field_type: 'text',
+      field_type: newType,
+      field_options: newType === 'select' ? { options } : null,
+      position: Math.max(-1, ...fields.map((f) => f.position)) + 1,
       user_id: user.id,
       account_id: accountId,
     });
@@ -121,6 +146,8 @@ export function CustomFieldsPanel() {
     }
     toast.success(t('toastCreated', { name }));
     setNewName('');
+    setNewOptions('');
+    setNewType('text');
     await fetchFields();
   }
 
@@ -138,10 +165,28 @@ export function CustomFieldsPanel() {
     }
     setBusyId(field.id);
     const { error } = await supabase
-      .from('custom_fields')
+      .from(table)
       .update({ field_name: name })
       .eq('id', field.id);
     setBusyId(null);
+    if (error) {
+      toast.error(t('toastRenameFailed'));
+      return false;
+    }
+    await fetchFields();
+    return true;
+  }
+
+  async function handleOptions(field: CustomField, text: string) {
+    const options = parseChoices(text);
+    if (!options.length) {
+      toast.error(tFields('optionsRequired'));
+      return false;
+    }
+    const { error } = await supabase
+      .from(table)
+      .update({ field_options: { options } })
+      .eq('id', field.id);
     if (error) {
       toast.error(t('toastRenameFailed'));
       return false;
@@ -160,7 +205,7 @@ export function CustomFieldsPanel() {
     }
     setBusyId(field.id);
     const { error } = await supabase
-      .from('custom_fields')
+      .from(table)
       .delete()
       .eq('id', field.id);
     setBusyId(null);
@@ -188,6 +233,18 @@ export function CustomFieldsPanel() {
           placeholder={t('fieldName')}
           className="bg-muted text-foreground"
         />
+        <select
+          value={newType}
+          onChange={(e) => setNewType(e.target.value as FieldType)}
+          aria-label={tFields('type')}
+          className="h-9 shrink-0 rounded-lg border border-border bg-muted px-2 text-sm text-foreground"
+        >
+          {FIELD_TYPES.map((type) => (
+            <option key={type} value={type}>
+              {tFields(`types.${type}`)}
+            </option>
+          ))}
+        </select>
         <Button
           onClick={handleCreate}
           disabled={creating || !newName.trim()}
@@ -201,6 +258,16 @@ export function CustomFieldsPanel() {
           {t('addField')}
         </Button>
       </div>
+
+      {newType === 'select' && (
+        <Input
+          value={newOptions}
+          onChange={(e) => setNewOptions(e.target.value)}
+          placeholder={tFields('optionsPlaceholder')}
+          aria-label={tFields('options')}
+          className="bg-muted text-foreground"
+        />
+      )}
 
       {/* List */}
       <div className="max-h-72 overflow-y-auto rounded-md border border-border">
@@ -221,6 +288,7 @@ export function CustomFieldsPanel() {
                 field={field}
                 busy={busyId === field.id}
                 onRename={handleRename}
+                onOptions={handleOptions}
                 onDelete={handleDelete}
               />
             ))}
@@ -237,15 +305,19 @@ function FieldRow({
   field,
   busy,
   onRename,
+  onOptions,
   onDelete,
 }: {
   field: CustomField;
   busy: boolean;
   onRename: (field: CustomField, name: string) => Promise<boolean>;
+  onOptions: (field: CustomField, text: string) => Promise<boolean>;
   onDelete: (field: CustomField) => void;
 }) {
   const t = useTranslations('Contacts.customFields');
+  const tFields = useTranslations('Fields');
   const [name, setName] = useState(field.field_name);
+  const optionsText = fieldChoices(field).join(', ');
 
   async function commit() {
     if (name.trim() === field.field_name) {
@@ -269,6 +341,24 @@ function FieldRow({
         aria-label={t('renameAria', { name: field.field_name })}
         className="focus:border-primary h-8 border-transparent bg-transparent text-foreground hover:border-border"
       />
+      {field.field_type === 'select' ? (
+        <Input
+          key={optionsText}
+          defaultValue={optionsText}
+          aria-label={tFields('options')}
+          title={optionsText}
+          onBlur={async (e) => {
+            const input = e.target;
+            if (input.value === optionsText) return;
+            if (!(await onOptions(field, input.value))) input.value = optionsText;
+          }}
+          className="focus:border-primary h-8 border-transparent bg-transparent text-xs text-muted-foreground hover:border-border"
+        />
+      ) : (
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {tFields(`types.${(FIELD_TYPES as readonly string[]).includes(field.field_type) ? (field.field_type as FieldType) : 'text'}`)}
+        </span>
+      )}
       <Button
         variant="ghost"
         size="icon-sm"

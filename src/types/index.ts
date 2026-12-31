@@ -151,6 +151,8 @@ export interface CustomField {
   field_name: string;
   field_type: string;
   field_options?: Record<string, unknown>;
+  /** Display order (migration 901). */
+  position: number;
   created_at: string;
 }
 
@@ -412,6 +414,8 @@ export interface Deal {
   contact?: Contact;
   stage?: PipelineStage;
   assignee?: Profile;
+  /** Dates of the lead's tasks, for the indicator on its card. */
+  tasks?: Pick<import('@/lib/tasks/tasks').Task, 'id' | 'due_at' | 'all_day' | 'status'>[];
 }
 
 export type BroadcastStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed';

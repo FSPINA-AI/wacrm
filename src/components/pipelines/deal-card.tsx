@@ -1,7 +1,8 @@
 "use client";
 
 import type { Deal, PipelineStage } from "@/types";
-import { Calendar, Check, X } from "lucide-react";
+import { Calendar, Check, ListTodo, X } from "lucide-react";
+import { bucketOf, nextOpenTask } from "@/lib/tasks/tasks";
 import { formatCurrency } from "@/lib/currency";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -24,6 +25,35 @@ function initials(name?: string, fallback?: string) {
   const source = (name || fallback || "?").trim();
   if (!source) return "?";
   return source.charAt(0).toUpperCase();
+}
+
+/** Shows at a glance whether the lead has a next step, and if it is late. */
+function NextTask({ deal }: { deal: Deal }) {
+  const t = useTranslations("Tasks");
+  const locale = useLocale();
+  const task = nextOpenTask(deal.tasks);
+  if (!task)
+    return (
+      <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
+        <ListTodo className="h-3 w-3" />
+        {t("noTasks")}
+      </span>
+    );
+  const bucket = bucketOf(task, new Date());
+  const label =
+    bucket === "week" || bucket === "later"
+      ? new Date(task.due_at).toLocaleDateString(locale, { day: "numeric", month: "short" })
+      : t(`buckets.${bucket}`);
+  return (
+    <span
+      className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+        bucket === "overdue" ? "text-red-500" : bucket === "today" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"
+      }`}
+    >
+      <ListTodo className="h-3 w-3" />
+      {label}
+    </span>
+  );
 }
 
 export function DealCard({ deal, stage, onEdit, isOverlay }: DealCardProps) {
@@ -93,14 +123,17 @@ export function DealCard({ deal, stage, onEdit, isOverlay }: DealCardProps) {
         )}
       </div>
 
-      {assigneeLabel && (
-        <div className="mt-2 flex items-center justify-end">
+      {(assigneeLabel || !deal.status || deal.status === "open") && (
+        <div className="mt-2 flex items-center justify-between gap-2">
+          {!deal.status || deal.status === "open" ? <NextTask deal={deal} /> : <span />}
+          {assigneeLabel && (
           <span
             title={assigneeLabel}
             className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary"
           >
             {initials(assigneeLabel)}
           </span>
+          )}
         </div>
       )}
     </button>
