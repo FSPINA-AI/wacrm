@@ -2021,7 +2021,15 @@
       "phoneNumberIdNotNumeric": "O Phone Number ID deve conter apenas dígitos. Copie o id numérico em Meta → WhatsApp → Configuração da API, não o número de telefone em si.",
       "wabaIdNotNumeric": "O ID da conta do WhatsApp Business deve conter apenas dígitos. Copie-o em Meta → WhatsApp → Configuração da API.",
       "wabaSubscribed": "A conta do WhatsApp Business está inscrita neste app — os webhooks de entrada podem ser entregues.",
-      "wabaNotSubscribed": "A conta do WhatsApp Business não está inscrita neste app, então a Meta não entregará webhooks de entrada. Informe novamente o token de acesso e salve de novo para inscrevê-la."
+      "wabaNotSubscribed": "A conta do WhatsApp Business não está inscrita neste app, então a Meta não entregará webhooks de entrada. Informe novamente o token de acesso e salve de novo para inscrevê-la.",
+      "signupTitle": "Conectar o WhatsApp do celular",
+      "signupDesc": "Uma janela da Meta é aberta e você escaneia um código QR. Você continua usando o WhatsApp Business no celular e as conversas também chegam ao CRM.",
+      "signupTipPhone": "Tenha em mãos o celular com o WhatsApp Business atualizado.",
+      "signupTipPortfolio": "Quando a Meta pedir um portfólio empresarial, escolha ou crie um diferente do que possui o app.",
+      "signupTipDevices": "O WhatsApp Web e os outros dispositivos são desvinculados; depois você pode vinculá-los de novo.",
+      "signupButton": "Conectar com código QR",
+      "signupPending": "Disponível quando a Meta aprovar o app.",
+      "signupDone": "Número conectado: {number}"
     },
     "sections": {
       "overview": "Visão geral",
@@ -3008,7 +3016,11 @@
       "phoneCheckFailed": "Falha na verificação dos dados do número: {message}",
       "wabaNoApps": "O WABA não tem apps inscritos. Salve a configuração novamente para inscrevê-lo.",
       "wabaCheckFailed": "Falha na verificação da inscrição do WABA: {message}",
-      "noWabaId": "Nenhum WABA ID registrado — os webhooks não podem ser conectados sem ele. Adicione-o no formulário e salve novamente."
+      "noWabaId": "Nenhum WABA ID registrado — os webhooks não podem ser conectados sem ele. Adicione-o no formulário e salve novamente.",
+      "signupNotReady": "A conexão por código QR ainda não está configurada.",
+      "signupNoCode": "A Meta não devolveu o código de conexão. Tente novamente.",
+      "signupNoNumber": "A Meta não devolveu nenhum número. Repita a conexão e escolha seu número.",
+      "signupManyNumbers": "A Meta devolveu vários números. Repita a conexão e compartilhe apenas um."
     },
     "media": {
       "idRequired": "O ID da mídia é obrigatório",

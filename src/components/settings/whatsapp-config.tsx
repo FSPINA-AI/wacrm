@@ -24,6 +24,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Switch } from '@/components/ui/switch';
 import { SettingsPanelHead } from './settings-panel-head';
+import { WhatsAppSignup } from './whatsapp-signup';
 import {
   Accordion,
   AccordionItem,
@@ -741,6 +742,10 @@ export function WhatsAppConfig() {
               </div>
             )}
           </Alert>
+        )}
+
+        {canEditSettings && (
+          <WhatsAppSignup onConnected={() => accountId && fetchConfig(accountId)} />
         )}
 
         {/* API Credentials */}

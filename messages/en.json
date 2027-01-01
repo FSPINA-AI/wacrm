@@ -2021,7 +2021,15 @@
       "phoneNumberIdNotNumeric": "Phone Number ID must contain only digits. Copy the numeric id from Meta → WhatsApp → API Setup, not the phone number itself.",
       "wabaIdNotNumeric": "WhatsApp Business Account ID must contain only digits. Copy it from Meta → WhatsApp → API Setup.",
       "wabaSubscribed": "The WhatsApp Business Account is subscribed to this app — inbound webhooks can be delivered.",
-      "wabaNotSubscribed": "The WhatsApp Business Account is not subscribed to this app, so Meta will not deliver inbound webhooks. Re-enter the access token and save again to subscribe it."
+      "wabaNotSubscribed": "The WhatsApp Business Account is not subscribed to this app, so Meta will not deliver inbound webhooks. Re-enter the access token and save again to subscribe it.",
+      "signupTitle": "Connect the WhatsApp on your phone",
+      "signupDesc": "A Meta window opens and you scan a QR code. You keep using WhatsApp Business on your phone and the chats also reach the CRM.",
+      "signupTipPhone": "Have the phone with an up-to-date WhatsApp Business app at hand.",
+      "signupTipPortfolio": "When Meta asks for a business portfolio, choose or create one other than the one that owns the app.",
+      "signupTipDevices": "WhatsApp Web and other devices are unlinked; you can link them again afterwards.",
+      "signupButton": "Connect with QR code",
+      "signupPending": "Available once Meta approves the app.",
+      "signupDone": "Number connected: {number}"
     },
     "sections": {
       "overview": "Overview",
@@ -3008,7 +3016,11 @@
       "phoneCheckFailed": "Phone metadata check failed: {message}",
       "wabaNoApps": "WABA has no subscribed apps. Re-save the configuration to subscribe.",
       "wabaCheckFailed": "WABA subscription check failed: {message}",
-      "noWabaId": "No WABA ID on file — webhooks can't be wired without it. Add it in the form and re-save."
+      "noWabaId": "No WABA ID on file — webhooks can't be wired without it. Add it in the form and re-save.",
+      "signupNotReady": "The QR connection is not set up yet.",
+      "signupNoCode": "Meta did not return the connection code. Try again.",
+      "signupNoNumber": "Meta returned no phone number. Repeat the connection and choose your number.",
+      "signupManyNumbers": "Meta returned several numbers. Repeat the connection and share only one."
     },
     "media": {
       "idRequired": "Media ID is required",

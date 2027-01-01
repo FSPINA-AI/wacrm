@@ -327,6 +327,54 @@ export async function subscribeWabaToApp(
   }
 }
 
+export interface SignupAppArgs {
+  appId: string
+  appSecret: string
+}
+
+/** Turn the code from Meta's Embedded Signup popup into an access token. */
+export async function exchangeSignupCode(args: SignupAppArgs & { code: string }): Promise<string> {
+  const params = new URLSearchParams({
+    client_id: args.appId,
+    client_secret: args.appSecret,
+    code: args.code,
+  })
+  const response = await fetch(`${META_API_BASE}/oauth/access_token?${params}`)
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+  const data = (await response.json()) as { access_token?: unknown }
+  if (typeof data.access_token !== 'string' || !data.access_token) {
+    throw new Error('Meta returned no access token')
+  }
+  return data.access_token
+}
+
+/** WhatsApp accounts a signup token was granted access to. */
+export async function getTokenWabaIds(
+  args: SignupAppArgs & { accessToken: string }
+): Promise<string[]> {
+  const params = new URLSearchParams({ input_token: args.accessToken })
+  const response = await fetch(`${META_API_BASE}/debug_token?${params}`, {
+    headers: { Authorization: `Bearer ${args.appId}|${args.appSecret}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+  const { data } = (await response.json()) as {
+    data?: { granular_scopes?: { scope?: string; target_ids?: string[] }[] }
+  }
+  return (data?.granular_scopes ?? [])
+    .filter((s) => s.scope === 'whatsapp_business_management')
+    .flatMap((s) => s.target_ids ?? [])
+}
+
+/** Whether the number is also in use on the WhatsApp Business app (coexistence). */
+export async function isOnBusinessApp(args: VerifyPhoneNumberArgs): Promise<boolean> {
+  const response = await fetch(`${META_API_BASE}/${args.phoneNumberId}?fields=is_on_biz_app`, {
+    headers: { Authorization: `Bearer ${args.accessToken}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+  const data = (await response.json()) as { is_on_biz_app?: unknown }
+  return data.is_on_biz_app === true
+}
+
 export interface ListWabaPhoneNumbersArgs {
   wabaId: string
   accessToken: string

@@ -192,6 +192,13 @@ export async function GET(request: Request) {
       )
     }
 
+    // Deployment-wide token: lets the app's webhook be set up in Meta before
+    // any number is connected.
+    const envToken = process.env.META_WEBHOOK_VERIFY_TOKEN?.trim()
+    if (envToken && verifyTokenMatches(envToken, verifyToken)) {
+      return new Response(challenge, { status: 200, headers: { 'Content-Type': 'text/plain' } })
+    }
+
     // Fetch all whatsapp configs to check verify tokens
     const { data: configs, error: configError } = await supabaseAdmin()
       .from('whatsapp_config')

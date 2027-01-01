@@ -2021,7 +2021,15 @@
       "phoneNumberIdNotNumeric": "전화번호 ID는 숫자만 포함해야 합니다. 전화번호가 아닌, Meta → WhatsApp → API 설정에 표시된 숫자 ID를 복사하세요.",
       "wabaIdNotNumeric": "WhatsApp 비즈니스 계정 ID는 숫자만 포함해야 합니다. Meta → WhatsApp → API 설정에서 복사하세요.",
       "wabaSubscribed": "WhatsApp 비즈니스 계정이 이 앱에 구독되어 있어 수신 웹훅을 받을 수 있습니다.",
-      "wabaNotSubscribed": "WhatsApp 비즈니스 계정이 이 앱에 구독되어 있지 않아 Meta가 수신 웹훅을 전달하지 않습니다. 액세스 토큰을 다시 입력하고 저장해 구독하세요."
+      "wabaNotSubscribed": "WhatsApp 비즈니스 계정이 이 앱에 구독되어 있지 않아 Meta가 수신 웹훅을 전달하지 않습니다. 액세스 토큰을 다시 입력하고 저장해 구독하세요.",
+      "signupTitle": "휴대폰의 WhatsApp 연결",
+      "signupDesc": "Meta 창이 열리면 QR 코드를 스캔하세요. 휴대폰에서 WhatsApp Business를 계속 사용하고 채팅은 CRM에도 표시됩니다.",
+      "signupTipPhone": "최신 버전의 WhatsApp Business가 설치된 휴대폰을 준비하세요.",
+      "signupTipPortfolio": "Meta에서 비즈니스 포트폴리오를 요청하면 앱을 소유한 포트폴리오가 아닌 다른 것을 선택하거나 만드세요.",
+      "signupTipDevices": "WhatsApp Web과 다른 기기의 연결이 해제되며 나중에 다시 연결할 수 있습니다.",
+      "signupButton": "QR 코드로 연결",
+      "signupPending": "Meta가 앱을 승인하면 사용할 수 있습니다.",
+      "signupDone": "연결된 번호: {number}"
     },
     "sections": {
       "overview": "개요",
@@ -3008,7 +3016,11 @@
       "phoneCheckFailed": "전화번호 메타데이터 확인 실패: {message}",
       "wabaNoApps": "WABA에 구독된 앱이 없습니다. 설정을 다시 저장해 구독하세요.",
       "wabaCheckFailed": "WABA 구독 확인 실패: {message}",
-      "noWabaId": "등록된 WABA ID가 없습니다 — WABA ID 없이는 웹훅을 연결할 수 없습니다. 양식에 추가한 후 다시 저장하세요."
+      "noWabaId": "등록된 WABA ID가 없습니다 — WABA ID 없이는 웹훅을 연결할 수 없습니다. 양식에 추가한 후 다시 저장하세요.",
+      "signupNotReady": "QR 연결이 아직 설정되지 않았습니다.",
+      "signupNoCode": "Meta에서 연결 코드를 반환하지 않았습니다. 다시 시도하세요.",
+      "signupNoNumber": "Meta에서 번호를 반환하지 않았습니다. 다시 연결하고 번호를 선택하세요.",
+      "signupManyNumbers": "Meta에서 여러 번호를 반환했습니다. 다시 연결하고 하나만 공유하세요."
     },
     "media": {
       "idRequired": "미디어 ID는 필수입니다",
