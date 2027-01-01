@@ -89,7 +89,7 @@ export function normalizeOpenAiCompatibleBaseUrl(baseUrl: string): string {
 }
 
 interface OpenAiCompatibleResponse {
-  choices?: { message?: { content?: string } }[]
+  choices?: { message?: { content?: string }; finish_reason?: string }[]
   usage?: {
     prompt_tokens?: number
     completion_tokens?: number
@@ -126,7 +126,7 @@ export async function generateOpenAiCompatible(
       body: JSON.stringify({
         model,
         messages: [{ role: 'system', content: systemPrompt }, ...mergeConsecutive(messages)],
-        max_tokens: MAX_OUTPUT_TOKENS,
+        max_tokens: args.maxTokens ?? MAX_OUTPUT_TOKENS,
       }),
       signal: AbortSignal.timeout(timeoutMs),
     }, { allowPrivateHosts: allowedPrivateHosts() })
@@ -147,6 +147,7 @@ export async function generateOpenAiCompatible(
 
   return {
     text,
+    ...(data?.choices?.[0]?.finish_reason === 'length' && { truncated: true }),
     usage: normalizeUsage({
       prompt: data?.usage?.prompt_tokens,
       completion: data?.usage?.completion_tokens,

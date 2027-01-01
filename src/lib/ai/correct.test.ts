@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { parseCorrection } from './correct'
+import { correctionMaxTokens, parseCorrection } from './correct'
+
+describe('correctionMaxTokens', () => {
+  it('grows with the text, so a long one is not cut off', () => {
+    expect(correctionMaxTokens('hola')).toBe(1028)
+    expect(correctionMaxTokens('a'.repeat(3000))).toBe(4024)
+  })
+})
 
 describe('parseCorrection', () => {
   const original = 'hola juan como estas te paso la cotisacion mañana'

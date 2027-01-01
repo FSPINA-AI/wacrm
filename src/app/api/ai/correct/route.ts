@@ -2,7 +2,7 @@ import { NextResponse, after } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadAiConfig } from '@/lib/ai/config'
-import { CORRECTION_PROMPT, MAX_CORRECTION_CHARS, parseCorrection } from '@/lib/ai/correct'
+import { CORRECTION_PROMPT, MAX_CORRECTION_CHARS, correctionMaxTokens, parseCorrection } from '@/lib/ai/correct'
 import { generateReply } from '@/lib/ai/generate'
 import { logAiUsage } from '@/lib/ai/usage'
 import { supabaseAdmin } from '@/lib/ai/admin-client'
@@ -46,10 +46,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: t('ai.notConfigured'), code: 'ai_not_configured' }, { status: 400 })
     }
 
-    const { text: raw, usage } = await generateReply({
+    const { text: raw, usage, truncated } = await generateReply({
       config,
       systemPrompt: CORRECTION_PROMPT,
       messages: [{ role: 'user', content: `<text>\n${original}\n</text>` }],
+      maxTokens: correctionMaxTokens(original),
     })
 
     after(async () => {
@@ -67,7 +68,8 @@ export async function POST(request: Request) {
       }
     })
 
-    const text = parseCorrection(original, raw)
+    // A cut-off answer would silently drop the end of the message.
+    const text = truncated ? null : parseCorrection(original, raw)
     if (!text) return NextResponse.json({ error: t('ai.correctFailed') }, { status: 502 })
     return NextResponse.json({ text })
   } catch (err) {

@@ -4,6 +4,7 @@ import {
   type AiUsage,
   type ChatMessage,
   type GenerateResult,
+  type ProviderResult,
 } from './types'
 import { HANDOFF_SENTINEL, aiRequestTimeoutMs } from './defaults'
 import { generateOpenAi } from './providers/openai'
@@ -16,6 +17,8 @@ export interface GenerateArgs {
   systemPrompt: string
   /** Recent conversation turns, oldest first. */
   messages: ChatMessage[]
+  /** Output cap; defaults to `MAX_OUTPUT_TOKENS`. */
+  maxTokens?: number
 }
 
 /**
@@ -32,10 +35,11 @@ export async function generateReply(args: GenerateArgs): Promise<GenerateResult>
     systemPrompt,
     messages,
     timeoutMs,
+    maxTokens: args.maxTokens,
     baseUrl: config.baseUrl,
   }
 
-  let result: { text: string; usage: AiUsage | null }
+  let result: ProviderResult
   switch (config.provider) {
     case 'openai':
       result = await generateOpenAi(providerArgs)
@@ -53,7 +57,8 @@ export async function generateReply(args: GenerateArgs): Promise<GenerateResult>
       })
   }
 
-  return parseGeneration(result.text, result.usage)
+  const parsed = parseGeneration(result.text, result.usage)
+  return result.truncated ? { ...parsed, truncated: true } : parsed
 }
 
 /**

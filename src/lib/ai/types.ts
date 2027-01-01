@@ -54,6 +54,8 @@ export interface AiUsage {
 export interface ProviderResult {
   text: string
   usage: AiUsage | null
+  /** True when the model hit the output cap, so the text is cut off. */
+  truncated?: boolean
 }
 
 /** Outcome of a generation call. */
@@ -64,6 +66,8 @@ export interface GenerateResult {
   handoff: boolean
   /** Provider token usage for this call, or null when unavailable. */
   usage: AiUsage | null
+  /** True when the model hit the output cap, so the text is cut off. */
+  truncated?: boolean
 }
 
 /**
