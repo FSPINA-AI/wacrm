@@ -16,10 +16,12 @@ import {
   RECORDER_LINK,
   signedAudioUrl,
   taskForCall,
+  updateCallOutcome,
   uploadRecording,
   type DealCall,
   type LocalRecording,
 } from "@/lib/calls/recorder";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 type Phase = "connecting" | "offline" | "ready" | "recording" | "busyElsewhere" | "saving";
@@ -36,7 +38,6 @@ export function CallRecorder({ deal, onTaskDone }: { deal: { id: string; title: 
   const [paused, setPaused] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [checks, setChecks] = useState(NO_CHECKS);
-  const [askChecks, setAskChecks] = useState(false);
   const [pending, setPending] = useState<LocalRecording[]>([]);
   const [task, setTask] = useState<Task | null>(null);
   const [completeTask, setCompleteTask] = useState(true);
@@ -103,7 +104,6 @@ export function CallRecorder({ deal, onTaskDone }: { deal: { id: string; title: 
     try {
       await recorder.start(deal.id, deal.title);
       setChecks(NO_CHECKS);
-      setAskChecks(false);
       setCompleteTask(true);
       setPaused(false);
       startClock(0);
@@ -137,8 +137,7 @@ export function CallRecorder({ deal, onTaskDone }: { deal: { id: string; title: 
     }
   }
 
-  async function stop(force = false) {
-    if (!force && !checks.atendida && !checks.presentacion && !checks.cierre) return setAskChecks(true);
+  async function stop() {
     const doneTask = completeTask ? task : null;
     setPhase("saving");
     try {
@@ -174,8 +173,7 @@ export function CallRecorder({ deal, onTaskDone }: { deal: { id: string; title: 
         type="checkbox"
         checked={checks[key]}
         onChange={(e) => {
-          setAskChecks(false);
-          setChecks({ ...checks, [key]: e.target.checked });
+              setChecks({ ...checks, [key]: e.target.checked });
         }}
         className="size-4 accent-primary"
       />
@@ -246,14 +244,6 @@ export function CallRecorder({ deal, onTaskDone }: { deal: { id: string; title: 
                   {t("stop")}
                 </Button>
               </div>
-              {askChecks && (
-                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-foreground">
-                  <span className="flex-1">{t("askChecks")}</span>
-                  <Button type="button" size="sm" variant="outline" onClick={() => void stop(true)}>
-                    {t("stopAnyway")}
-                  </Button>
-                </div>
-              )}
               {check("atendida", t("answered"))}
               {check("presentacion", t("presented"))}
               {check("cierre", t("closed"))}
@@ -273,7 +263,7 @@ export function CallRecorder({ deal, onTaskDone }: { deal: { id: string; title: 
       ) : (
         <ul className="space-y-2">
           {calls.map((c) => (
-            <CallRow key={c.id} call={c} />
+            <CallRow key={c.id} call={c} canEdit={canEdit} onChanged={() => void loadCalls()} />
           ))}
         </ul>
       )}
@@ -281,7 +271,7 @@ export function CallRecorder({ deal, onTaskDone }: { deal: { id: string; title: 
   );
 }
 
-function CallRow({ call }: { call: DealCall }) {
+function CallRow({ call, canEdit, onChanged }: { call: DealCall; canEdit: boolean; onChanged: () => void }) {
   const t = useTranslations("Calls");
   const locale = useLocale();
   const supabase = createClient();
@@ -295,11 +285,19 @@ function CallRow({ call }: { call: DealCall }) {
     }
   }
 
-  const tags = [
-    call.answered ? t("answered") : t("notAnswered"),
-    call.presented && t("presented"),
-    call.closed && t("closed"),
-  ].filter(Boolean) as string[];
+  /** The outcome can be corrected after the call. */
+  async function toggle(key: "answered" | "presented" | "closed") {
+    const on = !call[key];
+    const next = { answered: call.answered, presented: call.presented, closed: call.closed, [key]: on };
+    if (key === "answered" && !on) next.presented = next.closed = false;
+    if (key !== "answered" && on) next.answered = true;
+    try {
+      await updateCallOutcome(supabase, call.id, next);
+      onChanged();
+    } catch {
+      toast.error(t("updateFailed"));
+    }
+  }
 
   return (
     <li className="rounded-lg border border-border bg-card p-2 text-xs">
@@ -315,8 +313,25 @@ function CallRow({ call }: { call: DealCall }) {
             {" · "}
             {formatSeconds(call.duration_seconds)}
           </div>
-          <div className="text-muted-foreground">{tags.join(" · ")}</div>
+          {!call.answered && <div className="text-muted-foreground">{t("notAnswered")}</div>}
         </div>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-1">
+        {(["answered", "presented", "closed"] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={call[key]}
+            disabled={!canEdit}
+            onClick={() => void toggle(key)}
+            className={cn(
+              "rounded-md border px-2 py-1 font-medium",
+              call[key] ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {t(key)}
+          </button>
+        ))}
       </div>
       {url && <audio controls autoPlay src={url} className="mt-2 h-9 w-full" />}
     </li>

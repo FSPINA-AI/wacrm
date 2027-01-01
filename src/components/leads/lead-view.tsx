@@ -5,14 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ArrowLeft, Check, Loader2, Pencil, RotateCcw, X } from "lucide-react";
+import { ArrowLeft, Loader2, Pencil } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { CURRENCIES } from "@/lib/currency";
 import { isUniqueViolation } from "@/lib/contacts/dedupe";
 import { parseInternationalPhone } from "@/lib/whatsapp/phone-utils";
 import { useCan } from "@/hooks/use-can";
-import { cn } from "@/lib/utils";
-import type { Contact, Deal, DealStatus, PipelineStage, Profile } from "@/types";
+import type { Contact, Deal, PipelineStage, Profile } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,6 +20,7 @@ import { FieldInputs, useEntityFields } from "@/components/fields/field-inputs";
 import { DealForm } from "@/components/pipelines/deal-form";
 import { LeadTasks } from "@/components/tasks/lead-tasks";
 import { CallRecorder } from "@/components/calls/call-recorder";
+import { StagePicker } from "./stage-picker";
 import { LeadNotes } from "./lead-notes";
 import { LeadChat } from "./lead-chat";
 
@@ -30,6 +30,8 @@ const SELECT_CLASS =
 /** Editable values of the left column, all as text. */
 function toDraft(deal: Deal) {
   return {
+    // A stage id, or "won" / "lost".
+    stage: deal.status === "won" || deal.status === "lost" ? deal.status : deal.stage_id,
     title: deal.title,
     value: String(deal.value ?? ""),
     currency: deal.currency ?? "ARS",
@@ -103,16 +105,9 @@ export function LeadView({ id, onReload }: { id: string; onReload: () => void })
   const saved = toDraft(deal);
   const changed = (keys: (keyof Draft)[]) => keys.some((k) => draft[k] !== saved[k]);
   const contactChanged = changed(["name", "phone", "email"]);
-  const dealChanged = changed(["title", "value", "currency", "assigned_to", "expected_close_date", "notes"]);
+  const dealChanged = changed(["stage", "title", "value", "currency", "assigned_to", "expected_close_date", "notes"]);
   const dirty = dealChanged || contactChanged || leadFields.dirty || contactFields.dirty;
   const set = (key: keyof Draft) => (e: { target: { value: string } }) => setDraft({ ...draft, [key]: e.target.value });
-
-  /** Stage and status apply at once; they do not wait for the save button. */
-  async function patch(update: Partial<Pick<Deal, "stage_id" | "status">>) {
-    const { data, error } = await supabase.from("deals").update(update).eq("id", id).select("id");
-    if (error || !data?.length) return void toast.error(t("saveFailed"));
-    setDeal((prev) => (prev ? { ...prev, ...update } : prev));
-  }
 
   async function save() {
     if (!deal || !draft) return;
@@ -139,6 +134,11 @@ export function LeadView({ id, onReload }: { id: string; onReload: () => void })
         const { data, error } = await supabase
           .from("deals")
           .update({
+            ...(draft.stage === saved.stage
+              ? {}
+              : draft.stage === "won" || draft.stage === "lost"
+                ? { status: draft.stage }
+                : { status: "open", stage_id: draft.stage }),
             title: draft.title.trim(),
             value: parseFloat(draft.value) || 0,
             currency: draft.currency,
@@ -169,8 +169,6 @@ export function LeadView({ id, onReload }: { id: string; onReload: () => void })
     contactFields.reset();
   }
 
-  const stageIndex = stages.findIndex((s) => s.id === deal.stage_id);
-  const status: DealStatus = deal.status ?? "open";
   const field = (key: keyof Draft, label: string, type = "text") => (
     <div className="grid gap-1.5">
       <Label htmlFor={`lead-${key}`} className="text-xs text-muted-foreground">
@@ -187,46 +185,7 @@ export function LeadView({ id, onReload }: { id: string; onReload: () => void })
         <Link href="/pipelines" aria-label={t("back")} title={t("back")} className="flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
           <ArrowLeft className="size-4" />
         </Link>
-        <h2 className="min-w-0 max-w-xs truncate text-sm font-semibold text-foreground">{deal.title}</h2>
-        <div className="flex min-w-60 flex-1 gap-1" role="radiogroup" aria-label={tForm("stage")}>
-          {stages.map((stage, i) => (
-            <button
-              key={stage.id}
-              type="button"
-              role="radio"
-              aria-checked={stage.id === deal.stage_id}
-              disabled={!canEdit}
-              title={stage.name}
-              onClick={() => stage.id !== deal.stage_id && void patch({ stage_id: stage.id })}
-              className={cn(
-                "min-w-0 flex-1 truncate rounded px-2 py-1.5 text-xs font-medium",
-                i <= stageIndex ? "text-white" : "bg-muted text-muted-foreground hover:text-foreground",
-                i < stageIndex && "opacity-60",
-              )}
-              style={i <= stageIndex ? { backgroundColor: stages[stageIndex].color } : undefined}
-            >
-              {stage.name}
-            </button>
-          ))}
-        </div>
-        {canEdit &&
-          (status === "open" ? (
-            <>
-              <Button type="button" size="sm" onClick={() => void patch({ status: "won" })} className="bg-emerald-700 text-white hover:bg-emerald-800">
-                <Check className="size-4" />
-                {t("won")}
-              </Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => void patch({ status: "lost" })}>
-                <X className="size-4" />
-                {t("lost")}
-              </Button>
-            </>
-          ) : (
-            <Button type="button" size="sm" variant="outline" onClick={() => void patch({ status: "open" })}>
-              <RotateCcw className="size-4" />
-              {t(status === "won" ? "wonReopen" : "lostReopen")}
-            </Button>
-          ))}
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{deal.title}</h2>
         {canEdit && (
           <Button type="button" size="icon" variant="ghost" disabled={dirty} aria-label={t("more")} title={t("more")} onClick={() => setEditOpen(true)}>
             <Pencil className="size-4" />
@@ -237,6 +196,13 @@ export function LeadView({ id, onReload }: { id: string; onReload: () => void })
       <div className="min-h-0 flex-1 lg:grid lg:grid-cols-[19rem_minmax(0,1fr)_17rem]">
         <aside className="flex min-h-0 flex-col border-r border-border bg-card">
           <fieldset disabled={!canEdit || saving} className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3">
+            <StagePicker
+              stages={stages}
+              stageId={deal.stage_id}
+              value={draft.stage}
+              disabled={!canEdit || saving}
+              onChange={(stage) => setDraft({ ...draft, stage })}
+            />
             <section className="space-y-3">
               <h3 className={heading}>{tFields("leadData")}</h3>
               {field("title", tForm("title"))}

@@ -105,6 +105,15 @@ export async function fetchDealCalls(db: SupabaseClient, dealId: string): Promis
   return data as DealCall[];
 }
 
+export async function updateCallOutcome(
+  db: SupabaseClient,
+  id: string,
+  outcome: Pick<DealCall, 'answered' | 'presented' | 'closed'>
+) {
+  const { data, error } = await db.from('deal_calls').update(outcome).eq('id', id).select('id');
+  if (error || !data?.length) throw new Error(error?.message ?? 'call not updated');
+}
+
 export async function signedAudioUrl(db: SupabaseClient, path: string) {
   const { data, error } = await db.storage.from(BUCKET).createSignedUrl(path, 3600);
   if (error) throw new Error(error.message);
