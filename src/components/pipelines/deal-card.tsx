@@ -1,6 +1,7 @@
 "use client";
 
 import type { Deal, PipelineStage } from "@/types";
+import { DUE_COLOR } from "@/components/tasks/task-card";
 import { Calendar, Check, ListTodo, X } from "lucide-react";
 import { bucketOf, nextOpenTask } from "@/lib/tasks/tasks";
 import { formatCurrency } from "@/lib/currency";
@@ -34,7 +35,7 @@ function NextTask({ deal }: { deal: Deal }) {
   const task = nextOpenTask(deal.tasks);
   if (!task)
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
+      <span className="inline-flex items-center gap-1 text-[11px] text-[#e4b248]">
         <ListTodo className="h-3 w-3" />
         {t("noTasks")}
       </span>
@@ -46,9 +47,8 @@ function NextTask({ deal }: { deal: Deal }) {
       : t(`buckets.${bucket}`);
   return (
     <span
-      className={`inline-flex items-center gap-1 text-[11px] font-medium ${
-        bucket === "overdue" ? "text-red-500" : bucket === "today" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"
-      }`}
+      className="inline-flex items-center gap-1 text-[11px] font-medium"
+      style={{ color: DUE_COLOR[bucket] }}
     >
       <ListTodo className="h-3 w-3" />
       {label}

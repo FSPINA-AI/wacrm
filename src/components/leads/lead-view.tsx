@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -11,6 +11,7 @@ import { CURRENCIES } from "@/lib/currency";
 import { isUniqueViolation } from "@/lib/contacts/dedupe";
 import { parseInternationalPhone } from "@/lib/whatsapp/phone-utils";
 import { useCan } from "@/hooks/use-can";
+import { cn } from "@/lib/utils";
 import type { Contact, Deal, PipelineStage, Profile } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,10 +19,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { FieldInputs, useEntityFields } from "@/components/fields/field-inputs";
 import { DealForm } from "@/components/pipelines/deal-form";
-import { LeadTasks } from "@/components/tasks/lead-tasks";
 import { CallRecorder } from "@/components/calls/call-recorder";
 import { StagePicker } from "./stage-picker";
-import { LeadNotes } from "./lead-notes";
+import { LeadActivityProvider } from "./lead-activity";
 import { LeadChat } from "./lead-chat";
 
 const SELECT_CLASS =
@@ -45,8 +45,24 @@ function toDraft(deal: Deal) {
 }
 type Draft = ReturnType<typeof toDraft>;
 
-/** Full lead page: data on the left, chat in the middle, calls on the right. */
-export function LeadView({ id, onReload }: { id: string; onReload: () => void }) {
+/**
+ * Data on the left, chat in the middle, calls on the right (under the data
+ * when there is no room). A page of its own, or inside the inbox when `chat`
+ * brings the conversation that is already open there.
+ */
+export function LeadView({
+  id,
+  onReload,
+  onSaved,
+  chat,
+  switcher,
+}: {
+  id: string;
+  onReload: () => void;
+  onSaved?: () => void;
+  chat?: ReactNode;
+  switcher?: ReactNode;
+}) {
   const t = useTranslations("Lead");
   const tForm = useTranslations("Pipelines.form");
   const tFields = useTranslations("Fields");
@@ -54,6 +70,7 @@ export function LeadView({ id, onReload }: { id: string; onReload: () => void })
   const supabase = createClient();
   const canEdit = useCan("send-messages");
   const [deal, setDeal] = useState<Deal | null>(null);
+  const [pipelineName, setPipelineName] = useState("");
   const [missing, setMissing] = useState(false);
   const [stages, setStages] = useState<PipelineStage[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
@@ -68,7 +85,7 @@ export function LeadView({ id, onReload }: { id: string; onReload: () => void })
   const contactFields = useEntityFields("contact", contact?.id ?? null, !!contact);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from("deals").select("*, contact:contacts(*)").eq("id", id).maybeSingle();
+    const { data, error } = await supabase.from("deals").select("*, contact:contacts(*), pipeline:pipelines(name)").eq("id", id).maybeSingle();
     if (error || !data) return setMissing(true);
     const row = data as Deal;
     const [s, p] = await Promise.all([
@@ -77,6 +94,7 @@ export function LeadView({ id, onReload }: { id: string; onReload: () => void })
     ]);
     setStages((s.data ?? []) as PipelineStage[]);
     setProfiles((p.data ?? []) as Profile[]);
+    setPipelineName((data.pipeline as { name: string } | null)?.name ?? "");
     setDeal(row);
     setDraft(toDraft(row));
   }, [supabase, id]);
@@ -88,7 +106,7 @@ export function LeadView({ id, onReload }: { id: string; onReload: () => void })
 
   if (missing)
     return (
-      <div className="space-y-3 py-16 text-center">
+      <div className="flex-1 space-y-3 py-16 text-center">
         <p className="text-sm text-muted-foreground">{t("notFound")}</p>
         <Link href="/pipelines" className="text-sm font-medium text-primary hover:underline">
           {t("back")}
@@ -97,7 +115,7 @@ export function LeadView({ id, onReload }: { id: string; onReload: () => void })
     );
   if (!deal || !draft)
     return (
-      <div className="flex justify-center py-16">
+      <div className="flex flex-1 justify-center py-16">
         <Loader2 className="size-6 animate-spin text-muted-foreground" />
       </div>
     );
@@ -155,6 +173,7 @@ export function LeadView({ id, onReload }: { id: string; onReload: () => void })
       if (contact) await contactFields.save(contact.id);
       toast.success(t("saved"));
       await load();
+      onSaved?.();
     } catch (error) {
       console.error("[lead] save", error);
       toast.error(t(isUniqueViolation(error) ? "phoneTaken" : "saveFailed"));
@@ -180,29 +199,34 @@ export function LeadView({ id, onReload }: { id: string; onReload: () => void })
   const heading = "text-xs font-medium uppercase tracking-wider text-muted-foreground";
 
   return (
-    <div className="-m-4 flex flex-col sm:-m-6 lg:h-[calc(100dvh-3.5rem)] lg:overflow-hidden">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2">
-        <Link href="/pipelines" aria-label={t("back")} title={t("back")} className="flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
-          <ArrowLeft className="size-4" />
-        </Link>
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{deal.title}</h2>
-        {canEdit && (
-          <Button type="button" size="icon" variant="ghost" disabled={dirty} aria-label={t("more")} title={t("more")} onClick={() => setEditOpen(true)}>
-            <Pencil className="size-4" />
-          </Button>
-        )}
-      </div>
-
-      <div className="min-h-0 flex-1 lg:grid lg:grid-cols-[19rem_minmax(0,1fr)_17rem]">
-        <aside className="flex min-h-0 flex-col border-r border-border bg-card">
-          <fieldset disabled={!canEdit || saving} className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3">
+    <div className={cn("@container", chat ? "h-full min-w-0 flex-1" : "-m-4 sm:-m-6 lg:h-[calc(100dvh-3.5rem)]")}>
+      <div className="h-full lg:grid lg:grid-cols-[19rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)_auto] lg:overflow-hidden lg:@min-[75rem]:grid-cols-[19rem_minmax(0,1fr)_17rem]">
+        <aside className="flex min-h-0 flex-col border-r border-border bg-card lg:@min-[75rem]:row-span-2">
+          <div className="space-y-2 bg-slate-800 p-3 text-white">
+            <div className="flex items-start gap-1">
+              {!chat && (
+                <Link href="/pipelines" aria-label={t("back")} title={t("back")} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white">
+                  <ArrowLeft className="size-4" />
+                </Link>
+              )}
+              <h2 className="min-w-0 flex-1 break-words pt-1 text-base font-semibold leading-snug">{deal.title}</h2>
+              {canEdit && (
+                <Button type="button" size="icon" variant="ghost" disabled={dirty} aria-label={t("more")} title={t("more")} onClick={() => setEditOpen(true)} className="size-8 shrink-0 text-slate-300 hover:bg-white/10 hover:text-white">
+                  <Pencil className="size-4" />
+                </Button>
+              )}
+            </div>
+            {switcher}
             <StagePicker
+              pipelineName={pipelineName}
               stages={stages}
               stageId={deal.stage_id}
               value={draft.stage}
               disabled={!canEdit || saving}
               onChange={(stage) => setDraft({ ...draft, stage })}
             />
+          </div>
+          <fieldset disabled={!canEdit || saving} className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3">
             <section className="space-y-3">
               <h3 className={heading}>{tFields("leadData")}</h3>
               {field("title", tForm("title"))}
@@ -268,17 +292,15 @@ export function LeadView({ id, onReload }: { id: string; onReload: () => void })
           )}
         </aside>
 
-        <div className="flex min-h-0 min-w-0 flex-col">
-          <div className="shrink-0 space-y-2 overflow-y-auto border-b border-border p-3 lg:max-h-[45%]">
-            <LeadNotes dealId={id} canEdit={canEdit} />
-            <LeadTasks key={tasksVersion} deal={deal} people={profiles} onChanged={() => {}} />
-          </div>
-          <div className="h-[70vh] min-h-0 lg:h-auto lg:flex-1 [&>*]:h-full">
-            <LeadChat key={contact?.id ?? "none"} contact={contact} />
+        <div className="flex min-h-0 min-w-0 flex-col lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <div className="h-[80dvh] min-h-0 lg:h-auto lg:flex-1 [&>*]:h-full">
+            <LeadActivityProvider deal={deal} people={profiles} canEdit={canEdit} tasksVersion={tasksVersion}>
+              {chat ?? <LeadChat key={contact?.id ?? "none"} contact={contact} />}
+            </LeadActivityProvider>
           </div>
         </div>
 
-        <aside className="min-h-0 overflow-y-auto border-l border-border bg-card p-3">
+        <aside className="min-h-0 overflow-y-auto border-t border-border bg-card p-3 lg:max-h-[45dvh] lg:border-r lg:@min-[75rem]:col-start-3 lg:@min-[75rem]:row-span-2 lg:@min-[75rem]:row-start-1 lg:@min-[75rem]:max-h-none lg:@min-[75rem]:border-t-0 lg:@min-[75rem]:border-r-0 lg:@min-[75rem]:border-l">
           <CallRecorder deal={deal} onTaskDone={() => setTasksVersion((v) => v + 1)} />
         </aside>
       </div>
@@ -291,7 +313,7 @@ export function LeadView({ id, onReload }: { id: string; onReload: () => void })
         stages={stages}
         onSaved={async () => {
           const { data } = await supabase.from("deals").select("id").eq("id", id).maybeSingle();
-          if (data) onReload();
+          if (data || chat) onReload();
           else router.push("/pipelines");
         }}
       />

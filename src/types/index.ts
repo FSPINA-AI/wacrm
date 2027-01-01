@@ -98,6 +98,8 @@ export interface AccountInvitation {
 }
 
 export interface Contact {
+  /** Leads of the contact; only the inbox list loads them. */
+  deals?: Pick<Deal, "title" | "status" | "created_at">[];
   id: string;
   user_id: string;
   account_id: string;

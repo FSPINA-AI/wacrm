@@ -51,6 +51,13 @@ import {
 import { deleteAccountMedia } from "@/lib/storage/upload-media";
 import { TemplatePicker } from "./template-picker";
 import { AiThreadBanner } from "./ai-thread-banner";
+import {
+  LeadComposer,
+  LeadNoteCard,
+  LeadPinnedNotes,
+  useLeadActivity,
+  type LeadNote,
+} from "@/components/leads/lead-activity";
 import { buildReplyPreview } from "./reply-quote";
 import {
   renderTemplateBody,
@@ -137,17 +144,27 @@ function formatDateSeparator(dateStr: string, t: ReturnType<typeof useTranslatio
   return date.toLocaleDateString(locale, { month: "long", day: "numeric", year: "numeric" });
 }
 
-function groupMessagesByDate(messages: Message[]) {
-  const groups: { date: string; messages: Message[] }[] = [];
+type ThreadEntry = { at: string; msg: Message; note?: undefined } | { at: string; note: LeadNote; msg?: undefined };
+
+/** Messages and the lead's notes in one timeline, split by day. */
+function groupEntriesByDate(messages: Message[], notes: LeadNote[]) {
+  const entries: ThreadEntry[] = messages.map((msg) => ({ at: msg.created_at, msg }));
+  for (const note of notes) {
+    // Before the first later message; the order of the messages is kept.
+    const time = Date.parse(note.created_at);
+    const index = entries.findIndex((e) => Date.parse(e.at) > time);
+    entries.splice(index === -1 ? entries.length : index, 0, { at: note.created_at, note });
+  }
+  const groups: { date: string; entries: ThreadEntry[] }[] = [];
   let currentDate = "";
 
-  for (const msg of messages) {
-    const day = format(new Date(msg.created_at), "yyyy-MM-dd");
+  for (const entry of entries) {
+    const day = format(new Date(entry.at), "yyyy-MM-dd");
     if (day !== currentDate) {
       currentDate = day;
-      groups.push({ date: msg.created_at, messages: [msg] });
+      groups.push({ date: entry.at, entries: [entry] });
     } else {
-      groups[groups.length - 1].messages.push(msg);
+      groups[groups.length - 1].entries.push(entry);
     }
   }
 
@@ -197,6 +214,8 @@ export function MessageThread({
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const lead = useLeadActivity();
+  const noteCount = lead?.notes.length ?? 0;
   const scrollAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
   const [olderPages, setOlderPages] = useState<{
     conversationId: string;
@@ -571,7 +590,7 @@ export function MessageThread({
       return;
     }
     el.scrollTop = el.scrollHeight;
-  }, [messages]);
+  }, [messages, noteCount]);
 
   const handleSend = useCallback(
     async (text: string, replyToId?: string) => {
@@ -990,7 +1009,11 @@ export function MessageThread({
   }
 
   const displayName = contact.name || contactHandle(contact);
-  const messageGroups = groupMessagesByDate(messages);
+  // A note older than the loaded messages waits for "load older".
+  const notes = (lead?.notes ?? []).filter(
+    (n) => !n.pinned_at && !(hasOlderMessages && messages[0] && Date.parse(n.created_at) < Date.parse(messages[0].created_at)),
+  );
+  const entryGroups = groupEntriesByDate(messages, notes);
   const currentStatus = STATUS_OPTIONS.find(
     (s) => s.value === conversation.status
   );
@@ -1191,13 +1214,15 @@ export function MessageThread({
         </div>
       </div>
 
+      <LeadPinnedNotes />
+
       {/* Messages Area */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
           </div>
-        ) : messages.length === 0 ? (
+        ) : entryGroups.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12">
             <p className="text-sm text-muted-foreground">{t("noMessagesYet")}</p>
             <p className="text-xs text-muted-foreground">
@@ -1218,7 +1243,7 @@ export function MessageThread({
                 </Button>
               </div>
             )}
-            {messageGroups.map((group) => (
+            {entryGroups.map((group) => (
               <div key={group.date}>
                 {/* Date separator */}
                 <div className="mb-4 flex items-center justify-center">
@@ -1228,7 +1253,8 @@ export function MessageThread({
                 </div>
                 {/* Messages */}
                 <div className="space-y-2">
-                  {group.messages.map((msg) => {
+                  {group.entries.map(({ msg, note }) => {
+                    if (!msg) return <LeadNoteCard key={note.id} note={note} />;
                     const parent = msg.reply_to_message_id
                       ? messagesById.get(msg.reply_to_message_id)
                       : null;
@@ -1296,8 +1322,8 @@ export function MessageThread({
       />
 
       {/* Composer */}
+      <LeadComposer>
       <MessageComposer
-        conversationId={conversation.id}
         sessionExpired={sessionInfo.expired}
         onSend={handleSend}
         onSendMedia={handleSendMedia}
@@ -1306,6 +1332,7 @@ export function MessageThread({
         replyTo={replyTo}
         onClearReply={() => setReplyTo(null)}
       />
+      </LeadComposer>
 
       <TemplatePicker
         open={templateModalOpen}

@@ -2,11 +2,19 @@
 
 import { useDraggable } from "@dnd-kit/core";
 import { useLocale, useTranslations } from "next-intl";
-import { Check, Circle, User } from "lucide-react";
+import { Check, Circle, Clock } from "lucide-react";
+import { addMinutes, differenceInCalendarDays } from "date-fns";
 import { cn } from "@/lib/utils";
-import { isOverdue, type Task } from "@/lib/tasks/tasks";
+import { bucketOf, type Bucket, type Task } from "@/lib/tasks/tasks";
 
-const NO_TYPE_COLOR = "#94a3b8";
+/** Same code as Kommo: red is late, green is today, gray can wait. */
+export const DUE_COLOR: Record<Bucket, string> = {
+  overdue: "#f37575",
+  today: "#24bc8c",
+  tomorrow: "#a3a9ad",
+  week: "#a3a9ad",
+  later: "#a3a9ad",
+};
 
 export interface TaskCardProps {
   task: Task;
@@ -22,13 +30,20 @@ export interface TaskCardProps {
 export function useTaskTime() {
   const locale = useLocale();
   const t = useTranslations("Tasks");
-  return (task: Task, withDate = false) => {
+  return (task: Task, now: Date, withDate = false) => {
     const due = new Date(task.due_at);
-    const time = task.all_day
-      ? t("allDay")
-      : due.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hour12: false });
+    const clock = (d: Date) => d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hour12: false });
+    const time = task.all_day ? t("allDay") : clock(due);
     if (!withDate) return time;
-    return `${due.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" })} · ${time}`;
+    const days = differenceInCalendarDays(due, now);
+    const day =
+      days === 0
+        ? t("buckets.today")
+        : days === 1
+          ? t("buckets.tomorrow")
+          : due.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" });
+    const end = !task.all_day && task.duration_minutes > 0 ? `-${clock(addMinutes(due, task.duration_minutes))}` : "";
+    return `${day} ${time}${end}`;
   };
 }
 
@@ -43,21 +58,71 @@ export function TaskCardBody({
 }: TaskCardProps) {
   const t = useTranslations("Tasks");
   const formatTime = useTaskTime();
-  const color = task.type?.color ?? NO_TYPE_COLOR;
   const done = task.status === "done";
-  const overdue = isOverdue(task, now);
+  const color = DUE_COLOR[done ? "later" : bucketOf(task, now)];
   const contact = task.deal?.contact?.name || task.deal?.contact?.phone;
   const lead = [task.deal?.title, contact].filter(Boolean).join(" · ");
   const label = task.title || task.type?.name || t("task");
+
+  const time = (
+    <span className="shrink-0 font-medium tabular-nums" style={{ color }}>
+      {formatTime(task, now, showDate)}
+    </span>
+  );
+
+  if (variant === "card")
+    return (
+      <div
+        data-due={done ? "done" : bucketOf(task, now)}
+        className={cn("flex w-full items-start gap-2.5 rounded-md border bg-card p-2.5 text-left text-xs shadow-sm", done && "opacity-60")}
+        style={{ borderColor: color }}
+      >
+        <button
+          type="button"
+          disabled={!canEdit}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => onToggle(task)}
+          aria-label={t(done ? "reopen" : "complete")}
+          title={t(done ? "reopen" : "complete")}
+          className="group flex size-7 shrink-0 items-center justify-center rounded-full border"
+          style={{ borderColor: color, color }}
+        >
+          <Check className={cn("size-4", !done && "hidden group-hover:block group-focus-visible:block")} />
+          {!done && <Clock className="size-4 group-hover:hidden group-focus-visible:hidden" />}
+        </button>
+        <button type="button" onClick={() => onOpen(task)} className="min-w-0 flex-1 text-left">
+          {lead && <span className="mb-0.5 block truncate text-sm text-primary">{lead}</span>}
+          <span className="block text-muted-foreground">
+            {time}
+            {task.assignee && ` ${t("forPerson", { name: task.assignee.full_name || task.assignee.email })}`}
+          </span>
+          <span className={cn("mt-0.5 line-clamp-2 block text-sm text-foreground", done && "line-through")}>
+            {task.type && (
+              <>
+                <span aria-hidden className="mr-1 inline-block size-2 rounded-full" style={{ backgroundColor: task.type.color }} />
+                <b>{task.type.name}</b>
+                {task.title && " — "}
+              </>
+            )}
+            {task.title || (!task.type && label)}
+          </span>
+          {done && task.result && (
+            <span className="mt-1 block text-muted-foreground">
+              {t("result")}: {task.result}
+            </span>
+          )}
+        </button>
+      </div>
+    );
 
   return (
     <div
       className={cn(
         "flex h-full w-full items-start gap-1.5 overflow-hidden rounded-md border border-border bg-card text-left text-xs shadow-sm",
-        variant === "card" ? "p-2.5" : "px-1.5 py-1",
+        "px-1.5 py-1",
         done && "opacity-60",
       )}
-      style={{ borderLeft: `3px solid ${color}`, ...(variant !== "card" && { backgroundColor: `${color}1f` }) }}
+      style={{ borderLeft: `3px solid ${color}`, backgroundColor: `${color}1f` }}
     >
       <button
         type="button"
@@ -78,34 +143,11 @@ export function TaskCardBody({
       </button>
       <button type="button" onClick={() => onOpen(task)} className="min-w-0 flex-1 text-left">
         <span className={cn("flex gap-1.5", variant === "chip" ? "items-center" : "flex-wrap items-baseline")}>
-          <span className={cn("shrink-0 tabular-nums", overdue ? "font-semibold text-red-500" : "text-muted-foreground")}>
-            {formatTime(task, showDate)}
-          </span>
-          {variant === "card" && task.type && (
-            <span className="font-medium" style={{ color }}>
-              {task.type.name}
-            </span>
-          )}
-          {variant !== "card" && (
-            <span className={cn("truncate font-medium text-foreground", done && "line-through")}>{label}</span>
-          )}
+          {time}
+          <span className={cn("truncate font-medium text-foreground", done && "line-through")}>{label}</span>
         </span>
-        {variant === "card" && (
-          <span className={cn("mt-1 line-clamp-2 block text-sm text-foreground", done && "line-through")}>{label}</span>
-        )}
         {variant !== "chip" && lead && (
           <span className="mt-0.5 block truncate text-muted-foreground">{lead}</span>
-        )}
-        {variant === "card" && task.assignee && (
-          <span className="mt-1 flex items-center gap-1 text-muted-foreground">
-            <User className="size-3" />
-            {task.assignee.full_name || task.assignee.email}
-          </span>
-        )}
-        {variant === "card" && done && task.result && (
-          <span className="mt-1 block text-muted-foreground">
-            {t("result")}: {task.result}
-          </span>
         )}
       </button>
     </div>

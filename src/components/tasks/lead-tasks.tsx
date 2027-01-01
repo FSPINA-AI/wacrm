@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Plus } from "lucide-react";
+import { Clock } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
@@ -12,15 +12,17 @@ import type { Task, TaskType } from "@/lib/tasks/tasks";
 import { TaskCardBody } from "./task-card";
 import { TaskDialog, type TaskPerson } from "./task-dialog";
 
-/** Tasks of one lead, shown inside the lead form. */
+/** Tasks of one lead, in a strip right above the chat box. */
 export function LeadTasks({
   deal,
   people,
-  onChanged,
+  creating,
+  onCreatingChange,
 }: {
   deal: { id: string; title: string };
   people: TaskPerson[];
-  onChanged: () => void;
+  creating: boolean;
+  onCreatingChange: (creating: boolean) => void;
 }) {
   const t = useTranslations("Tasks");
   const supabase = createClient();
@@ -29,7 +31,8 @@ export function LeadTasks({
   const [tasks, setTasks] = useState<Task[]>([]);
   const [types, setTypes] = useState<TaskType[]>([]);
   const [now, setNow] = useState(() => new Date());
-  const [dialog, setDialog] = useState<{ task: Task | null } | null>(null);
+  const [editing, setEditing] = useState<Task | null>(null);
+  const [showDone, setShowDone] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -54,57 +57,70 @@ export function LeadTasks({
     fetchTaskTypes(supabase, accountId).then(setTypes, (e) => console.error("[lead-tasks]", e));
   }, [supabase, accountId]);
 
-  const refresh = () => {
-    void load();
-    onChanged();
-  };
-
   async function toggle(task: Task) {
-    if (task.status === "open") return setDialog({ task });
+    if (task.status === "open") return setEditing(task);
     try {
       await updateTask(supabase, task.id, { status: "open" });
       toast.success(t("toastReopened"));
-      refresh();
+      void load();
     } catch {
       toast.error(t("toastFailed"));
     }
   }
 
+  const open = tasks.filter((x) => x.status === "open");
+  const done = tasks.length - open.length;
+  const shown = showDone ? tasks : open;
+
   return (
-    <section className="space-y-2 rounded-lg border border-border bg-muted/30 p-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{t("tasks")}</h3>
-        {canEdit && (
-          <button type="button" onClick={() => setDialog({ task: null })} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
-            <Plus className="size-3.5" />
-            {t("newTask")}
+    <div className="px-3 pt-2">
+      {shown.length > 0 && (
+        <div className="mb-1.5 max-h-36 space-y-1.5 overflow-y-auto">
+          {shown.map((task) => (
+            <TaskCardBody
+              key={task.id}
+              // The lead is already on screen, so its name is not repeated.
+              task={{ ...task, deal: null }}
+              now={now}
+              canEdit={canEdit}
+              variant="card"
+              showDate
+              onOpen={() => setEditing(task)}
+              onToggle={() => void toggle(task)}
+            />
+          ))}
+        </div>
+      )}
+      <div className="flex items-center gap-3 text-xs">
+        {open.length === 0 && <span className="inline-flex items-center gap-1.5 rounded-md border border-[#e4b248] bg-[#e4b248]/15 px-2.5 py-1 text-foreground">
+          <Clock className="size-3.5 text-[#e4b248]" />
+          {t("noneOpen")}
+          {canEdit && (
+            <button type="button" onClick={() => onCreatingChange(true)} className="font-medium underline hover:text-primary">
+              {t("createOne")}
+            </button>
+          )}
+        </span>}
+        {done > 0 && (
+          <button type="button" aria-expanded={showDone} onClick={() => setShowDone(!showDone)} className="text-muted-foreground hover:text-foreground">
+            {t(showDone ? "hideDone" : "showDone", { count: done })}
           </button>
         )}
       </div>
-      {tasks.length === 0 && <p className="text-xs text-muted-foreground">{t("noneInLead")}</p>}
-      {tasks.map((task) => (
-        <TaskCardBody
-          key={task.id}
-          // The lead is already on screen, so its name is not repeated.
-          task={{ ...task, deal: null }}
-          now={now}
-          canEdit={canEdit}
-          variant="card"
-          showDate
-          onOpen={() => setDialog({ task })}
-          onToggle={() => void toggle(task)}
-        />
-      ))}
       <TaskDialog
-        open={!!dialog}
-        onOpenChange={(open) => !open && setDialog(null)}
-        task={dialog?.task ?? null}
+        open={creating || !!editing}
+        onOpenChange={(isOpen) => {
+          if (isOpen) return;
+          setEditing(null);
+          onCreatingChange(false);
+        }}
+        task={editing}
         draft={{ deal: { id: deal.id, title: deal.title } }}
         types={types}
         people={people}
         canEdit={canEdit}
-        onChanged={refresh}
+        onChanged={() => void load()}
       />
-    </section>
+    </div>
   );
 }

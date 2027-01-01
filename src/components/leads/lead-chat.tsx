@@ -14,11 +14,13 @@ import {
 import { useRealtime } from "@/hooks/use-realtime";
 import { MessageThread } from "@/components/inbox/message-thread";
 import type { Contact, Conversation, Message } from "@/types";
+import { LeadComposer, LeadNoteCard, LeadPinnedNotes, useLeadActivity } from "./lead-activity";
 
 /** The WhatsApp conversation of the lead's contact, same thread as the inbox. */
 export function LeadChat({ contact }: { contact: Contact | null }) {
   const t = useTranslations("Lead");
   const supabase = createClient();
+  const lead = useLeadActivity();
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -70,9 +72,11 @@ export function LeadChat({ contact }: { contact: Contact | null }) {
   if (!conversation || !contact) {
     const digits = contact?.phone?.replace(/\D/g, "");
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 bg-background bg-[url('/inbox-doodle.svg')] bg-repeat p-6 text-center">
+      <div className="flex h-full flex-col bg-background bg-[url('/inbox-doodle.svg')] bg-repeat">
+        <LeadPinnedNotes />
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
         {loaded && (
-          <>
+          <div className="flex flex-col items-center gap-2 py-8 text-center">
             <MessageSquare className="size-8 text-muted-foreground" />
             <p className="text-sm font-medium text-foreground">{t("noChat")}</p>
             <p className="max-w-sm text-xs text-muted-foreground">{t("noChatHint")}</p>
@@ -81,8 +85,11 @@ export function LeadChat({ contact }: { contact: Contact | null }) {
                 {t("openWhatsApp")}
               </a>
             )}
-          </>
+          </div>
         )}
+        {lead?.notes.filter((n) => !n.pinned_at).map((note) => <LeadNoteCard key={note.id} note={note} />)}
+        </div>
+        <LeadComposer />
       </div>
     );
   }

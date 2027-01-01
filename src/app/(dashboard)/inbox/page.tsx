@@ -13,7 +13,7 @@ import { useRealtime } from "@/hooks/use-realtime";
 import { ConversationList } from "@/components/inbox/conversation-list";
 import { parseInboxFilter } from "@/lib/inbox/inbox-filters";
 import { MessageThread } from "@/components/inbox/message-thread";
-import { ContactSidebar } from "@/components/inbox/contact-sidebar";
+import { InboxLead } from "@/components/leads/inbox-lead";
 import { NewConversationDialog } from "@/components/inbox/new-conversation-dialog";
 import { toast } from "sonner";
 import { WifiOff } from "lucide-react";
@@ -619,6 +619,25 @@ function InboxPageInner() {
   // before, unchanged.
   const hasActiveConv = !!activeConversation;
 
+  const thread = (
+    <MessageThread
+      conversation={activeConversation}
+      contact={activeContact}
+      messages={messages}
+      onMessagesLoaded={handleMessagesLoaded}
+      onOlderMessagesLoaded={handleOlderMessagesLoaded}
+      onNewMessage={handleNewMessage}
+      onUpdateMessage={handleUpdateMessage}
+      onStatusChange={handleStatusChange}
+      onAssignChange={handleAssignChange}
+      onBack={handleCloseConversation}
+      resyncToken={resyncToken}
+      onRefresh={handleManualRefresh}
+      contactPanelOpen={contactPanelOpen}
+      onToggleContactPanel={handleToggleContactPanel}
+    />
+  );
+
   return (
     <div className="-m-4 flex h-[calc(100vh-3.5rem)] flex-col overflow-hidden sm:-m-6">
       {/* WhatsApp connection banner — in the flex column, not absolute,
@@ -653,49 +672,22 @@ function InboxPageInner() {
           />
         </div>
 
-        {/* Center panel: Message thread.
-            Hidden on mobile when no conversation is selected so the
-            list can occupy the full width. Always visible on lg+
-            (shows its own empty-state if no thread is picked yet).
-
-            `min-w-0` is load-bearing: without it, a single wide piece
-            of content inside the thread (long quote preview, very
-            long URL in a message body) forces the flex child past
-            its share and pushes the contact-sidebar panel off-screen
-            on the right. Issue #165. */}
+        {/* The open chat with its lead: data, conversation and calls.
+            Only the conversation on phones, or when the agent hides the
+            lead from the thread header. `min-w-0` keeps wide content inside
+            the thread from pushing its neighbours off-screen (#165). */}
         <div
           className={cn(
             "flex h-full min-w-0 flex-1 lg:flex",
             hasActiveConv ? "flex" : "hidden lg:flex",
           )}
         >
-          <MessageThread
-            conversation={activeConversation}
-            contact={activeContact}
-            messages={messages}
-            onMessagesLoaded={handleMessagesLoaded}
-            onOlderMessagesLoaded={handleOlderMessagesLoaded}
-            onNewMessage={handleNewMessage}
-            onUpdateMessage={handleUpdateMessage}
-            onStatusChange={handleStatusChange}
-            onAssignChange={handleAssignChange}
-            onBack={handleCloseConversation}
-            resyncToken={resyncToken}
-            onRefresh={handleManualRefresh}
-            contactPanelOpen={contactPanelOpen}
-            onToggleContactPanel={handleToggleContactPanel}
-          />
+          {activeContact && contactPanelOpen && panelFits ? (
+            <InboxLead key={activeContact.id} contact={activeContact} chat={thread} onChanged={handleManualRefresh} />
+          ) : (
+            thread
+          )}
         </div>
-
-        {/* Right panel: Contact sidebar — desktop only, and only when the
-            agent hasn't collapsed it via the thread-header toggle (#258).
-            Below `lg` it isn't rendered at all (`panelFits`), so the
-            toggle — which is itself desktop-only — never affects it. */}
-        {contactPanelOpen && panelFits && (
-          <div className="hidden lg:block">
-            <ContactSidebar contact={activeContact} />
-          </div>
-        )}
       </div>
 
       <NewConversationDialog

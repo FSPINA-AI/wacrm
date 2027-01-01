@@ -110,7 +110,6 @@ interface MediaDraft {
 }
 
 interface MessageComposerProps {
-  conversationId: string;
   sessionExpired: boolean;
   onSend: (text: string, replyToId?: string) => void;
   onSendMedia: (payload: SendMediaPayload) => void;
@@ -132,7 +131,6 @@ function formatDuration(seconds: number): string {
 const OPUS_ENCODER_PATH = "/opus/encoderWorker.min.js";
 
 export function MessageComposer({
-  conversationId,
   sessionExpired,
   onSend,
   onSendMedia,
@@ -146,7 +144,7 @@ export function MessageComposer({
 
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
-  const [drafting, setDrafting] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Enter-to-send only on devices with a mouse/keyboard (fine pointer).
@@ -231,13 +229,13 @@ export function MessageComposer({
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    // Max 4 lines (~96px)
-    el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
+    // Max 4 lines (~96px). Borders are added: scrollHeight leaves them out.
+    el.style.height = `${Math.min(el.scrollHeight + el.offsetHeight - el.clientHeight, 96)}px`;
   }, []);
 
   const handleSend = useCallback(async () => {
     const trimmed = text.trim();
-    if (!trimmed || sending || sessionExpired) return;
+    if (!trimmed || sending || correcting || sessionExpired) return;
 
     setSending(true);
     try {
@@ -249,7 +247,7 @@ export function MessageComposer({
     } finally {
       setSending(false);
     }
-  }, [text, sending, sessionExpired, onSend, replyTo?.id]);
+  }, [text, sending, correcting, sessionExpired, onSend, replyTo?.id]);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -269,49 +267,46 @@ export function MessageComposer({
     [adjustHeight]
   );
 
-  // Ask the AI assistant for a suggested reply and drop it into the
-  // composer for the agent to edit + send. Read-only server-side —
-  // nothing is sent until the agent hits Send.
-  const handleDraft = useCallback(async () => {
-    if (drafting) return;
-    setDrafting(true);
-    try {
-      const res = await fetch("/api/ai/draft", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversation_id: conversationId }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if (data.code === "ai_not_configured") {
-          toast.error(t("aiNotConfigured"));
-        } else {
-          toast.error(data.error ?? t("draftFailed"));
-        }
-        return;
-      }
-      const draftText = typeof data.draft === "string" ? data.draft.trim() : "";
-      if (!draftText) {
-        toast.error(t("draftEmpty"));
-        return;
-      }
-      setText(draftText);
-      // Let the textarea grow to fit and drop the cursor at the end so
-      // the agent can tweak immediately.
+  // Fix the writing of what is in the box. It never writes for the agent:
+  // the box is locked meanwhile, and the original is one click away.
+  const handleCorrect = useCallback(async () => {
+    const original = text;
+    if (correcting || !original.trim()) return;
+    setCorrecting(true);
+    const replace = (value: string) => {
+      setText(value);
       requestAnimationFrame(() => {
         adjustHeight();
         const el = textareaRef.current;
-        if (el) {
-          el.focus();
-          el.setSelectionRange(el.value.length, el.value.length);
-        }
+        el?.focus();
+        el?.setSelectionRange(value.length, value.length);
       });
+    };
+    try {
+      const res = await fetch("/api/ai/correct", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: original }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data.text !== "string") {
+        toast.error(
+          data.code === "ai_not_configured" ? t("aiNotConfigured") : (data.error ?? t("correctFailed")),
+        );
+        return;
+      }
+      if (data.text === original.trim()) {
+        toast.success(t("nothingToCorrect"));
+        return;
+      }
+      replace(data.text);
+      toast.success(t("corrected"), { action: { label: t("undo"), onClick: () => replace(original) } });
     } catch {
       toast.error(t("aiUnreachable"));
     } finally {
-      setDrafting(false);
+      setCorrecting(false);
     }
-  }, [drafting, conversationId, adjustHeight, t]);
+  }, [text, correcting, adjustHeight, t]);
 
   // ---- Interactive message + quick replies --------------------------
 
@@ -646,11 +641,12 @@ export function MessageComposer({
           </Button>
         </div>
       ) : (
+        <div className="@container">
         <div className="flex flex-wrap items-end gap-2">
-          {/* Action buttons. On mobile this group wraps to its own row
+          {/* Action buttons. In a narrow chat this group wraps to its own row
               below the textarea (basis-full + order-2) so the input gets
-              the full width; on sm+ it sits inline before the textarea. */}
-          <div className="order-2 flex basis-full items-end gap-2 sm:order-1 sm:basis-auto">
+              the full width; in a wide one it sits inline before the textarea. */}
+          <div className="order-2 flex basis-full items-end gap-2 @xl:order-1 @xl:basis-auto">
           {/* Attach menu — photo / video / document / voice. */}
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -735,12 +731,12 @@ export function MessageComposer({
             size="sm"
             canAct={!readOnly}
             gateReason={tGate("reasons.sendMessages")}
-            disabled={drafting}
-            title={readOnly ? undefined : t("draftWithAI")}
+            disabled={!text.trim() || correcting}
+            title={readOnly ? undefined : t("correctText")}
             className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-primary"
-            onClick={handleDraft}
+            onClick={handleCorrect}
           >
-            {drafting ? (
+            {correcting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Sparkles className="h-4 w-4" />
@@ -761,27 +757,32 @@ export function MessageComposer({
                   : t("typeMessagePlaceholder")
             }
             disabled={sessionExpired || readOnly}
+            readOnly={correcting}
             rows={1}
             // Textarea keeps its own inline title — the GatedButton
             // wrapping pattern doesn't apply to non-button inputs.
             // The placeholder text also surfaces the read-only state.
             title={readOnly ? t("readOnlyTitle") : undefined}
             className={cn(
-              "order-1 min-w-0 flex-1 resize-none rounded-xl border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder-muted-foreground outline-none transition-colors focus:border-primary/50 sm:order-2",
+              "order-1 min-w-0 flex-1 resize-none rounded-xl border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder-muted-foreground outline-none transition-colors focus:border-primary/50 placeholder-shown:overflow-hidden placeholder-shown:whitespace-nowrap @xl:order-2",
               (sessionExpired || readOnly) && "cursor-not-allowed opacity-50"
             )}
           />
 
+          {/* The order goes on a wrapper: GatedButton's own root ignores it. */}
+          <div className="order-1 shrink-0 @xl:order-3">
           <GatedButton
             size="sm"
             canAct={!readOnly}
             gateReason={tGate("reasons.sendMessages")}
-            disabled={!text.trim() || sessionExpired || sending}
+            disabled={!text.trim() || sessionExpired || sending || correcting}
             onClick={handleSend}
-            className="order-1 h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40 sm:order-3"
+            className="h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40"
           >
             <Send className="h-4 w-4" />
           </GatedButton>
+          </div>
+        </div>
         </div>
       )}
 
@@ -789,8 +790,8 @@ export function MessageComposer({
           `items-end` buttons below the textarea. Indented to line up
           under the textarea left edge. */}
       {!draft && !recording && (
-        <p className="mt-1 pl-1 text-[10px] text-muted-foreground sm:pl-[5.5rem]">
-          {t("draftHint")}
+        <p className="mt-1 pl-1 text-[10px] text-muted-foreground">
+          {t("correctHint")}
         </p>
       )}
 

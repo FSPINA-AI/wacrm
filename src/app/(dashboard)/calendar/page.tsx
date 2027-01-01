@@ -39,7 +39,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TaskDialog, type TaskDraft, type TaskPerson } from "@/components/tasks/task-dialog";
 import { TaskTypesDialog } from "@/components/tasks/task-types-dialog";
-import { TaskCardBody } from "@/components/tasks/task-card";
+import { DUE_COLOR, TaskCardBody } from "@/components/tasks/task-card";
 import {
   BoardView,
   ListView,
@@ -175,8 +175,8 @@ export default function CalendarPage() {
 
   const open = mine.filter((x) => x.status === "open");
   const stats = [
-    { key: "overdue", value: open.filter((x) => isOverdue(x, now)).length, color: "#ef4444" },
-    { key: "today", value: open.filter((x) => isSameDay(new Date(x.due_at), now) && !isOverdue(x, now)).length, color: "#22c55e" },
+    { key: "overdue", value: open.filter((x) => isOverdue(x, now)).length, color: DUE_COLOR.overdue },
+    { key: "today", value: open.filter((x) => isSameDay(new Date(x.due_at), now) && !isOverdue(x, now)).length, color: DUE_COLOR.today },
     { key: "open", value: open.length, color: "#3b82f6" },
     { key: "doneToday", value: mine.filter((x) => x.completed_at && isSameDay(new Date(x.completed_at), now)).length, color: "#8b5cf6" },
   ] as const;

@@ -17,12 +17,14 @@ const LOST = "#b91c1c";
 
 /** Where the lead stands: a stage id, or one of the two ways it closes. */
 export function StagePicker({
+  pipelineName,
   stages,
   stageId,
   value,
   disabled,
   onChange,
 }: {
+  pipelineName: string;
   stages: PipelineStage[];
   /** Stage the lead is (or was, once closed) in. */
   stageId: string;
@@ -51,17 +53,18 @@ export function StagePicker({
       <DropdownMenuTrigger
         disabled={disabled}
         aria-label={t("changeStage", { stage: current?.name ?? "" })}
-        className="w-full rounded-lg border border-border bg-muted px-3 py-2 text-left outline-none hover:border-primary focus-visible:border-primary"
+        className="block w-full rounded-lg px-2 py-1.5 text-left outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/60"
       >
-        <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
+        <span className="block truncate text-xs text-slate-300">{pipelineName}</span>
+        <span className="flex items-center gap-2 text-sm font-semibold text-white">
           <span className="min-w-0 flex-1 truncate">{current?.name}</span>
-          <ChevronDown className="size-4 text-muted-foreground" />
+          <ChevronDown className="size-4 text-slate-300" />
         </span>
         <span className="mt-2 flex gap-0.5">
           {stages.map((s, i) => (
             <span
               key={s.id}
-              className={cn("h-1.5 flex-1 rounded-full", value !== "won" && i > index && "bg-border")}
+              className={cn("h-1.5 flex-1 rounded-full", value !== "won" && i > index && "bg-white/20")}
               style={value === "won" || i <= index ? { backgroundColor: current?.color } : undefined}
             />
           ))}

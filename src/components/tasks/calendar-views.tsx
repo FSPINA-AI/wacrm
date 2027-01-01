@@ -16,7 +16,7 @@ import {
   type Bucket,
   type Task,
 } from "@/lib/tasks/tasks";
-import { DraggableTask, type TaskCardProps } from "./task-card";
+import { DUE_COLOR, DraggableTask, type TaskCardProps } from "./task-card";
 import type { TaskDraft } from "./task-dialog";
 
 /** What a drop area means; read back by the page in onDragEnd. */
@@ -70,14 +70,6 @@ function DropArea({
   );
 }
 
-const BUCKET_COLOR: Record<Bucket, string> = {
-  overdue: "#ef4444",
-  today: "#22c55e",
-  tomorrow: "#3b82f6",
-  week: "#8b5cf6",
-  later: "#94a3b8",
-};
-
 export function BoardView({ tasks, now, canEdit, onCreate, ...actions }: ViewProps) {
   const t = useTranslations("Tasks");
   return (
@@ -88,7 +80,7 @@ export function BoardView({ tasks, now, canEdit, onCreate, ...actions }: ViewPro
         const due = dueForBucket(seed, bucket, now);
         return (
           <section key={bucket} className="flex min-w-52 flex-1 flex-col rounded-xl border border-border bg-muted/30">
-            <header className="flex items-center gap-2 rounded-t-xl border-t-4 px-3 py-2.5" style={{ borderTopColor: BUCKET_COLOR[bucket] }}>
+            <header className="flex items-center gap-2 rounded-t-xl border-t-4 px-3 py-2.5" style={{ borderTopColor: DUE_COLOR[bucket] }}>
               <h2 className="text-sm font-semibold text-foreground">{t(`buckets.${bucket}`)}</h2>
               <span className="rounded-full bg-muted px-2 text-xs text-muted-foreground">{list.length}</span>
               {canEdit && due && (
@@ -109,7 +101,7 @@ export function BoardView({ tasks, now, canEdit, onCreate, ...actions }: ViewPro
               overClassName={bucket === "overdue" ? "" : undefined}
             >
               {list.map((task) => (
-                <DraggableTask key={task.id} task={task} now={now} canEdit={canEdit} variant="card" showDate={bucket !== "today" && bucket !== "tomorrow"} {...actions} />
+                <DraggableTask key={task.id} task={task} now={now} canEdit={canEdit} variant="card" showDate {...actions} />
               ))}
             </DropArea>
           </section>

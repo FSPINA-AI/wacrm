@@ -233,7 +233,7 @@ export function ConversationList({
     // w-full on mobile so the list occupies the whole viewport when it's
     // the single pane showing; fixed 320px on desktop where it shares the
     // row with the thread + contact sidebar.
-    <div className="flex h-full w-full flex-col border-r border-border bg-card lg:w-80">
+    <div className="flex h-full w-full flex-col border-r border-border bg-card lg:w-64 2xl:w-80">
       {/* Search + Filter */}
       <div className="space-y-2 border-b border-border p-3">
         <div className="flex items-center gap-2">
@@ -466,6 +466,8 @@ function ConversationItem({
   const contact = conversation.contact;
   const displayName = contact?.name || contact?.phone || t("unknown");
   const initials = displayName.charAt(0).toUpperCase();
+  const leads = [...(contact?.deals ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const leadTitle = (leads.find((d) => !d.status || d.status === "open") ?? leads[0])?.title;
 
   const handleClick = useCallback(() => {
     onSelect(conversation);
@@ -507,6 +509,7 @@ function ConversationItem({
           </span>
           <span className="shrink-0 text-[10px] text-muted-foreground">{timeAgo}</span>
         </div>
+        {leadTitle && <p className="truncate text-xs text-foreground/80">{leadTitle}</p>}
         <div className="mt-0.5 flex items-center justify-between gap-2">
           <p className="truncate text-xs text-muted-foreground">
             {conversation.last_message_text || t("noMessagesYet")}
