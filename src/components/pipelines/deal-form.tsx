@@ -39,8 +39,6 @@ import {
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { FieldInputs, useEntityFields } from "@/components/fields/field-inputs";
-import { CallRecorder } from "@/components/calls/call-recorder";
-import { LeadTasks } from "@/components/tasks/lead-tasks";
 
 interface DealFormProps {
   open: boolean;
@@ -86,8 +84,6 @@ export function DealForm({
   const leadFields = useEntityFields("lead", deal?.id ?? null, open);
   const contactFields = useEntityFields("contact", contactId || null, open && !!contactId);
 
-  // Remounts the task list when a call completes one of its tasks.
-  const [tasksVersion, setTasksVersion] = useState(0);
   const [saving, setSaving] = useState(false);
   const [statusAction, setStatusAction] = useState<DealStatus | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -357,19 +353,6 @@ export function DealForm({
                 </Link>
               )}
             </div>
-
-            {deal && (
-              <>
-                <LeadTasks key={tasksVersion} deal={deal} people={profiles} onChanged={onSaved} />
-                <CallRecorder
-                  deal={deal}
-                  onTaskDone={() => {
-                    setTasksVersion((v) => v + 1);
-                    onSaved();
-                  }}
-                />
-              </>
-            )}
 
             {leadFields.fields.length > 0 && (
               <section className="space-y-3 rounded-lg border border-border p-3">

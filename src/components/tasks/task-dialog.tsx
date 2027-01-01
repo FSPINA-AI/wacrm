@@ -426,7 +426,7 @@ function TaskFields({
           ))}
         {task && !lockedDeal && (
           <Link
-            href={`/pipelines?deal=${task.deal_id}`}
+            href={`/leads/${task.deal_id}`}
             className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
           >
             <GitBranch className="size-4" />

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { Pipeline, PipelineStage, Deal } from "@/types";
 import { PipelineBoard } from "@/components/pipelines/pipeline-board";
@@ -70,7 +71,7 @@ export default function PipelinesPage() {
   // Deal form state is lifted here so both the top-bar "Add Deal" and
   // the per-column "+" trigger the same Sheet.
   const [dealFormOpen, setDealFormOpen] = useState(false);
-  const [editingDeal, setEditingDeal] = useState<Deal | null>(null);
+  const router = useRouter();
   const [defaultStageId, setDefaultStageId] = useState<string>("");
 
   // Guard against double-seeding (React StrictMode double-effect in dev).
@@ -237,38 +238,13 @@ export default function PipelinesPage() {
 
   const handleAddDeal = useCallback(
     (stageId?: string) => {
-      setEditingDeal(null);
       setDefaultStageId(stageId ?? stages[0]?.id ?? "");
       setDealFormOpen(true);
     },
     [stages],
   );
 
-  const handleEditDeal = useCallback((deal: Deal) => {
-    setEditingDeal(deal);
-    setDefaultStageId(deal.stage_id);
-    setDealFormOpen(true);
-  }, []);
-
-  // /pipelines?deal=<id> (used by the calendar) opens that lead.
-  const linkHandled = useRef(false);
-  useEffect(() => {
-    if (loading || linkHandled.current) return;
-    linkHandled.current = true;
-    const dealId = new URLSearchParams(window.location.search).get("deal");
-    if (!dealId) return;
-    window.history.replaceState(null, "", window.location.pathname);
-    void (async () => {
-      const { data } = await supabase
-        .from("deals")
-        .select("*, contact:contacts(*)")
-        .eq("id", dealId)
-        .maybeSingle();
-      if (!data) return;
-      setSelectedPipelineId((data as Deal).pipeline_id);
-      handleEditDeal(data as Deal);
-    })();
-  }, [loading, supabase, handleEditDeal]);
+  const handleEditDeal = useCallback((deal: Deal) => router.push(`/leads/${deal.id}`), [router]);
 
   async function handleCreatePipeline() {
     const name = newPipelineName.trim();
@@ -506,7 +482,6 @@ export default function PipelinesPage() {
       <DealForm
         open={dealFormOpen}
         onOpenChange={setDealFormOpen}
-        deal={editingDeal}
         pipelineId={selectedPipelineId}
         stages={stages}
         defaultStageId={defaultStageId}

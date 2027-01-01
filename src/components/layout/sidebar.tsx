@@ -215,7 +215,8 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             {navItems.map((item) => {
               const isActive =
                 pathname === item.href ||
-                (item.href !== "/dashboard" && pathname.startsWith(item.href));
+                (item.href !== "/dashboard" && pathname.startsWith(item.href)) ||
+                (item.href === "/pipelines" && pathname.startsWith("/leads"));
 
               const showUnreadDot =
                 item.href === "/inbox" && totalUnread > 0 && !isActive;

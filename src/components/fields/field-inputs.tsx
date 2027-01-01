@@ -13,6 +13,7 @@ import {
   type FieldEntity,
   type FieldValues,
 } from "@/lib/fields/fields";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -66,7 +67,10 @@ export function useEntityFields(entity: FieldEntity, ownerId: string | null, ena
     [],
   );
 
-  return { fields, values, setValue, save, ready };
+  const reset = useCallback(() => setValues(saved), [saved]);
+  const dirty = fields.some((f) => (values[f.id] ?? "") !== (saved[f.id] ?? ""));
+
+  return { fields, values, setValue, save, ready, dirty, reset };
 }
 
 export function FieldInputs({
@@ -74,15 +78,17 @@ export function FieldInputs({
   fields,
   values,
   onChange,
+  className,
 }: {
   idPrefix: string;
   fields: FieldDef[];
   values: FieldValues;
   onChange: (id: string, value: string) => void;
+  className?: string;
 }) {
   const t = useTranslations("Fields");
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className={cn("grid gap-3 sm:grid-cols-2", className)}>
       {fields.map((field) => {
         const id = `${idPrefix}-${field.id}`;
         const value = values[field.id] ?? "";
