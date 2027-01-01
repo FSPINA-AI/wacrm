@@ -128,6 +128,19 @@ interface MetaError {
   href?: string
 }
 
+/**
+ * A message the business sent from the WhatsApp Business app on its phone,
+ * for a number in coexistence (webhook field `smb_message_echoes`). Same
+ * shape as an inbound message, but the customer is in `to`.
+ */
+interface WhatsAppMessageEcho extends Omit<WhatsAppMessage, 'from' | 'from_user_id' | 'from_parent_user_id'> {
+  to?: string
+  to_user_id?: string
+  to_parent_user_id?: string
+  edit?: { original_message_id: string; message?: WhatsAppMessage }
+  revoke?: { original_message_id: string }
+}
+
 interface WhatsAppWebhookEntry {
   id: string
   changes: Array<{
@@ -145,6 +158,7 @@ interface WhatsAppWebhookEntry {
         parent_user_id?: string
       }>
       messages?: WhatsAppMessage[]
+      message_echoes?: WhatsAppMessageEcho[]
       statuses?: Array<{
         id: string
         status: string
@@ -367,7 +381,8 @@ async function processWebhook(
       }
 
       // Handle incoming messages
-      if (!value.messages || !value.contacts) continue
+      const echoes = value.message_echoes ?? []
+      if (echoes.length === 0 && (!value.messages || !value.contacts)) continue
 
       const phoneNumberId = value.metadata.phone_number_id
 
@@ -414,6 +429,18 @@ async function processWebhook(
       }
 
       const decryptedAccessToken = decrypt(config.access_token)
+
+      for (let i = 0; i < echoes.length; i++) {
+        await processMessageEcho(
+          echoes[i],
+          value.contacts?.[i],
+          config.account_id,
+          config.user_id,
+          decryptedAccessToken,
+          config.mirror_inbound_media !== false
+        )
+      }
+      if (!value.messages || !value.contacts) continue
 
       for (let i = 0; i < value.messages.length; i++) {
         const message = value.messages[i]
@@ -605,6 +632,131 @@ async function handleReaction(
   }
 }
 
+// The messages.content_type CHECK constraint (widened in migration 010
+// to add 'interactive' for button/list taps) allows:
+//   text, image, document, audio, video, location, template, interactive
+// Map incoming WhatsApp types that aren't in that list to the closest
+// allowed value so the INSERT doesn't fail with a constraint error.
+const ALLOWED_CONTENT_TYPES = new Set([
+  'text', 'image', 'document', 'audio', 'video',
+  'location', 'template', 'interactive',
+])
+function storedContentType(type: string): string {
+  return ALLOWED_CONTENT_TYPES.has(type)
+    ? type
+    : type === 'sticker'
+      ? 'image'         // stickers are images
+      : type === 'button'
+        ? 'interactive' // template quick-reply tap (issue #478)
+        : 'text'        // reaction, unknown → text fallback
+}
+
+/**
+ * Store a message sent from the phone so the thread matches what the
+ * customer sees. Nothing automated reacts to it: the agent already replied.
+ */
+async function processMessageEcho(
+  echo: WhatsAppMessageEcho,
+  contact: WaContactPayload | undefined,
+  accountId: string,
+  configOwnerUserId: string,
+  accessToken: string,
+  mirrorMedia: boolean
+) {
+  // Reactions made on the phone are not messages.
+  if (echo.type === 'reaction') return
+
+  const message: WhatsAppMessage = {
+    ...echo,
+    from: echo.to,
+    from_user_id: echo.to_user_id,
+    from_parent_user_id: echo.to_parent_user_id,
+  }
+  const identity = resolveInboundIdentity(message, contact)
+  if (!hasUsableIdentity(identity)) {
+    console.error('[webhook] message echo without a recipient; skipping:', echo.id)
+    return
+  }
+  const contactOutcome = await findOrCreateContact(accountId, configOwnerUserId, identity)
+  if (!contactOutcome) return
+  const contactId = contactOutcome.contact.id
+  const convResult = await findOrCreateConversation(accountId, configOwnerUserId, contactId)
+  if (!convResult) return
+  const conversationId = convResult.conversation.id
+
+  const changedId = echo.edit?.original_message_id ?? echo.revoke?.original_message_id
+  if (changedId) {
+    const edited = echo.edit?.message
+    const text = edited
+      ? (edited.text?.body ?? edited.image?.caption ?? edited.video?.caption ?? edited.document?.caption)
+      : '🚫 Mensaje eliminado desde el celular'
+    if (text === undefined) return
+    const { error } = await supabaseAdmin()
+      .from('messages')
+      .update(edited ? { content_text: text } : { content_type: 'text', content_text: text, media_url: null, media_type: null })
+      .eq('conversation_id', conversationId)
+      .eq('message_id', changedId)
+    if (error) console.error('[webhook] message echo change failed:', error.message)
+    return
+  }
+
+  const { contentText, mediaUrl, mediaType } = await parseMessageContent(
+    message,
+    accessToken,
+    mirrorMedia ? { accountId } : null
+  )
+  const sentAt = new Date(Number(echo.timestamp) * 1000).toISOString()
+  const { data: inserted, error: msgError } = await supabaseAdmin()
+    .from('messages')
+    .upsert(
+      {
+        conversation_id: conversationId,
+        sender_type: 'agent',
+        content_type: storedContentType(echo.type),
+        content_text: contentText,
+        media_url: mediaUrl,
+        media_type: mediaType,
+        message_id: echo.id,
+        status: 'sent',
+        created_at: sentAt,
+        reply_to_message_id: echo.context?.id
+          ? await lookupInternalIdByMetaId(echo.context.id, conversationId)
+          : null,
+      },
+      { onConflict: 'conversation_id,message_id', ignoreDuplicates: true }
+    )
+    .select('id')
+  if (msgError) {
+    console.error('[webhook] message echo insert failed:', msgError.message)
+    return
+  }
+  if (!inserted?.length) return
+
+  // Skipped when a newer message already owns the summary: Meta does not
+  // promise delivery in order. Replying from the phone also means the chat
+  // was read there.
+  const { error: convError } = await supabaseAdmin()
+    .from('conversations')
+    .update({
+      last_message_text: contentText || `[${echo.type}]`,
+      last_message_at: sentAt,
+      updated_at: new Date().toISOString(),
+      unread_count: 0,
+    })
+    .eq('id', conversationId)
+    .or(`last_message_at.is.null,last_message_at.lte.${sentAt}`)
+  if (convError) console.error('[webhook] message echo summary failed:', convError.message)
+
+  // Same signal as replying from the inbox: a human took over.
+  const { error: pauseError } = await supabaseAdmin()
+    .from('flow_runs')
+    .update({ status: 'paused_by_agent', ended_at: new Date().toISOString(), end_reason: 'agent_replied' })
+    .eq('account_id', accountId)
+    .eq('contact_id', contactId)
+    .eq('status', 'active')
+  if (pauseError) console.error('[flows] pause on message echo failed:', pauseError.message)
+}
+
 async function processMessage(
   message: WhatsAppMessage,
   contact: WaContactPayload | undefined,
@@ -718,22 +870,7 @@ async function processMessage(
   //   media_url, media_type, template_name, message_id, status,
   //   created_at
 
-  // The messages.content_type CHECK constraint (widened in migration 010
-  // to add 'interactive' for button/list taps) allows:
-  //   text, image, document, audio, video, location, template, interactive
-  // Map incoming WhatsApp types that aren't in that list to the closest
-  // allowed value so the INSERT doesn't fail with a constraint error.
-  const ALLOWED_CONTENT_TYPES = new Set([
-    'text', 'image', 'document', 'audio', 'video',
-    'location', 'template', 'interactive',
-  ])
-  const contentType = ALLOWED_CONTENT_TYPES.has(message.type)
-    ? message.type
-    : message.type === 'sticker'
-      ? 'image'         // stickers are images
-      : message.type === 'button'
-        ? 'interactive' // template quick-reply tap (issue #478)
-        : 'text'        // reaction, unknown → text fallback
+  const contentType = storedContentType(message.type)
 
   const receivedAt = new Date(parseInt(message.timestamp) * 1000).toISOString()
 
