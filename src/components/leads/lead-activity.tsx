@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ChevronDown, MoreHorizontal, Pencil, Pin, PinOff, StickyNote, Trash2 } from "lucide-react";
+import { Check, ChevronDown, MoreHorizontal, Pencil, Pin, PinOff, StickyNote, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import type { Profile } from "@/types";
@@ -222,8 +222,16 @@ export function LeadComposer({ children }: { children?: ReactNode }) {
               <ChevronDown className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" side="top" className="w-32 border-border bg-popover">
-              {children && <DropdownMenuItem onClick={() => setMode("chat")}>{t("modeChat")}</DropdownMenuItem>}
-              <DropdownMenuItem onClick={() => setMode("note")}>{t("modeNote")}</DropdownMenuItem>
+              {children && (
+                <DropdownMenuItem onClick={() => setMode("chat")}>
+                  {t("modeChat")}
+                  {mode === "chat" && <Check className="ml-auto size-4" />}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onClick={() => setMode("note")}>
+                {t("modeNote")}
+                {mode === "note" && <Check className="ml-auto size-4" />}
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setCreatingTask(true)}>{t("modeTask")}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

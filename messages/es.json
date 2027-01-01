@@ -76,6 +76,11 @@
     "retry": "Reintentar"
   },
   "Dashboard": {
+    "leads": {
+      "entered": "Leads ingresados",
+      "closed": "Leads cerrados",
+      "closedDetail": "{won, plural, one {# ganado} other {# ganados}} · {lost, plural, one {# perdido} other {# perdidos}}"
+    },
     "activityFeed": {
       "title": "Actividad reciente",
       "viewAll": "Ver todo →",
@@ -402,6 +407,7 @@
       "noCustomerMessages": "Sin mensajes del cliente"
     },
     "composer": {
+      "outsideHint": "Al enviar se abre tu WhatsApp con el mensaje ya escrito.",
       "correctHint": "Toca ✨ para corregir la ortografía y la puntuación de tu mensaje",
       "sessionExpiredHint": "La sesión de 24 horas expiró. Usa una plantilla para retomar el contacto.",
       "templates": "Plantillas",
@@ -3055,8 +3061,6 @@
     "forPerson": "para {name}",
     "noneOpen": "No hay tareas.",
     "createOne": "Crear una",
-    "showDone": "Ver completadas ({count})",
-    "hideDone": "Ocultar completadas ({count})",
     "editTask": "Editar tarea",
     "newTask": "Nueva tarea",
     "task": "Tarea",
@@ -3173,8 +3177,7 @@
     "saveFailed": "No se pudo guardar",
     "saved": "Cambios guardados",
     "noChat": "Todavía no hay conversación con este contacto",
-    "noChatHint": "Cuando te escriba por WhatsApp, el chat aparece aquí.",
-    "openWhatsApp": "Abrir en WhatsApp",
+    "noChatHint": "Escríbele abajo. El chat aparece aquí cuando te escriba por WhatsApp.",
     "notFound": "Este lead no existe o no tienes acceso.",
     "back": "Volver al pipeline",
     "titleRequired": "El lead necesita un título",

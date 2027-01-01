@@ -7,7 +7,7 @@ import { Clock } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
-import { fetchDealTasks, fetchTaskTypes, updateTask } from "@/lib/tasks/api";
+import { fetchDealTasks, fetchTaskTypes } from "@/lib/tasks/api";
 import type { Task, TaskType } from "@/lib/tasks/tasks";
 import { TaskCardBody } from "./task-card";
 import { TaskDialog, type TaskPerson } from "./task-dialog";
@@ -32,15 +32,11 @@ export function LeadTasks({
   const [types, setTypes] = useState<TaskType[]>([]);
   const [now, setNow] = useState(() => new Date());
   const [editing, setEditing] = useState<Task | null>(null);
-  const [showDone, setShowDone] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const rows = await fetchDealTasks(supabase, deal.id);
-      setTasks([
-        ...rows.filter((x) => x.status === "open"),
-        ...rows.filter((x) => x.status === "done").reverse(),
-      ]);
+      setTasks(rows.filter((x) => x.status === "open"));
       setNow(new Date());
     } catch (error) {
       console.error("[lead-tasks]", error);
@@ -57,26 +53,11 @@ export function LeadTasks({
     fetchTaskTypes(supabase, accountId).then(setTypes, (e) => console.error("[lead-tasks]", e));
   }, [supabase, accountId]);
 
-  async function toggle(task: Task) {
-    if (task.status === "open") return setEditing(task);
-    try {
-      await updateTask(supabase, task.id, { status: "open" });
-      toast.success(t("toastReopened"));
-      void load();
-    } catch {
-      toast.error(t("toastFailed"));
-    }
-  }
-
-  const open = tasks.filter((x) => x.status === "open");
-  const done = tasks.length - open.length;
-  const shown = showDone ? tasks : open;
-
   return (
     <div className="px-3 pt-2">
-      {shown.length > 0 && (
+      {tasks.length > 0 && (
         <div className="mb-1.5 max-h-36 space-y-1.5 overflow-y-auto">
-          {shown.map((task) => (
+          {tasks.map((task) => (
             <TaskCardBody
               key={task.id}
               // The lead is already on screen, so its name is not repeated.
@@ -86,13 +67,13 @@ export function LeadTasks({
               variant="card"
               showDate
               onOpen={() => setEditing(task)}
-              onToggle={() => void toggle(task)}
+              onToggle={() => setEditing(task)}
             />
           ))}
         </div>
       )}
-      <div className="flex items-center gap-3 text-xs">
-        {open.length === 0 && <span className="inline-flex items-center gap-1.5 rounded-md border border-[#e4b248] bg-[#e4b248]/15 px-2.5 py-1 text-foreground">
+      {tasks.length === 0 && (
+        <span className="inline-flex items-center gap-1.5 rounded-md border border-[#e4b248] bg-[#e4b248]/15 px-2.5 py-1 text-xs text-foreground">
           <Clock className="size-3.5 text-[#e4b248]" />
           {t("noneOpen")}
           {canEdit && (
@@ -100,13 +81,8 @@ export function LeadTasks({
               {t("createOne")}
             </button>
           )}
-        </span>}
-        {done > 0 && (
-          <button type="button" aria-expanded={showDone} onClick={() => setShowDone(!showDone)} className="text-muted-foreground hover:text-foreground">
-            {t(showDone ? "hideDone" : "showDone", { count: done })}
-          </button>
-        )}
-      </div>
+        </span>
+      )}
       <TaskDialog
         open={creating || !!editing}
         onOpenChange={(isOpen) => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { useOwnWhatsApp } from "@/hooks/use-own-whatsapp";
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -312,6 +313,7 @@ export function MessageThread({
   }, [profilesVersion]);
 
   // 24-hour session timer
+  const ownWhatsApp = useOwnWhatsApp(contact?.phone);
   const sessionInfo = useMemo(() => {
     if (!messages.length) return { expired: false, remaining: "" };
 
@@ -1324,7 +1326,8 @@ export function MessageThread({
       {/* Composer */}
       <LeadComposer>
       <MessageComposer
-        sessionExpired={sessionInfo.expired}
+        sessionExpired={sessionInfo.expired || ownWhatsApp.disconnected}
+        onSendOutside={ownWhatsApp.send}
         onSend={handleSend}
         onSendMedia={handleSendMedia}
         onSendInteractive={handleSendInteractive}

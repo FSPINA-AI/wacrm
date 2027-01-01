@@ -111,6 +111,8 @@ interface MediaDraft {
 
 interface MessageComposerProps {
   sessionExpired: boolean;
+  /** Where text goes while the session is expired. Without it the box is locked. */
+  onSendOutside?: (text: string) => void;
   onSend: (text: string, replyToId?: string) => void;
   onSendMedia: (payload: SendMediaPayload) => void;
   onSendInteractive: (payload: InteractiveMessagePayload, replyToId?: string) => void;
@@ -132,6 +134,7 @@ const OPUS_ENCODER_PATH = "/opus/encoderWorker.min.js";
 
 export function MessageComposer({
   sessionExpired,
+  onSendOutside,
   onSend,
   onSendMedia,
   onSendInteractive,
@@ -204,6 +207,8 @@ export function MessageComposer({
   const readOnly = !canSend;
   // Media (like free-form text) is only allowed inside the 24h window.
   const inputsDisabled = readOnly || sessionExpired;
+  const sendOutside = sessionExpired ? onSendOutside : undefined;
+  const locked = sessionExpired && !sendOutside;
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -235,11 +240,12 @@ export function MessageComposer({
 
   const handleSend = useCallback(async () => {
     const trimmed = text.trim();
-    if (!trimmed || sending || correcting || sessionExpired) return;
+    if (!trimmed || sending || correcting || locked) return;
 
     setSending(true);
     try {
-      onSend(trimmed, replyTo?.id);
+      if (sendOutside) sendOutside(trimmed);
+      else onSend(trimmed, replyTo?.id);
       setText("");
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto";
@@ -247,7 +253,7 @@ export function MessageComposer({
     } finally {
       setSending(false);
     }
-  }, [text, sending, correcting, sessionExpired, onSend, replyTo?.id]);
+  }, [text, sending, correcting, locked, sendOutside, onSend, replyTo?.id]);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -558,7 +564,7 @@ export function MessageComposer({
           />
         </div>
       )}
-      {sessionExpired && (
+      {locked && (
         <div className="mb-2 flex items-center justify-between rounded-lg bg-amber-500/10 px-3 py-2">
           <p className="text-xs text-amber-400">
             {t("sessionExpiredHint")}
@@ -752,11 +758,11 @@ export function MessageComposer({
             placeholder={
               readOnly
                 ? t("readOnlyPlaceholder")
-                : sessionExpired
+                : locked
                   ? t("sessionExpiredPlaceholder")
                   : t("typeMessagePlaceholder")
             }
-            disabled={sessionExpired || readOnly}
+            disabled={locked || readOnly}
             readOnly={correcting}
             rows={1}
             // Textarea keeps its own inline title — the GatedButton
@@ -765,7 +771,7 @@ export function MessageComposer({
             title={readOnly ? t("readOnlyTitle") : undefined}
             className={cn(
               "order-1 min-w-0 flex-1 resize-none rounded-xl border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder-muted-foreground outline-none transition-colors focus:border-primary/50 placeholder-shown:overflow-hidden placeholder-shown:whitespace-nowrap @xl:order-2",
-              (sessionExpired || readOnly) && "cursor-not-allowed opacity-50"
+              (locked || readOnly) && "cursor-not-allowed opacity-50"
             )}
           />
 
@@ -775,7 +781,7 @@ export function MessageComposer({
             size="sm"
             canAct={!readOnly}
             gateReason={tGate("reasons.sendMessages")}
-            disabled={!text.trim() || sessionExpired || sending || correcting}
+            disabled={!text.trim() || locked || sending || correcting}
             onClick={handleSend}
             className="h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40"
           >
@@ -791,6 +797,7 @@ export function MessageComposer({
           under the textarea left edge. */}
       {!draft && !recording && (
         <p className="mt-1 pl-1 text-[10px] text-muted-foreground">
+          {sendOutside && <span className="text-foreground">{t("outsideHint")} </span>}
           {t("correctHint")}
         </p>
       )}

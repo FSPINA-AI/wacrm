@@ -76,6 +76,11 @@
     "retry": "Retry"
   },
   "Dashboard": {
+    "leads": {
+      "entered": "Leads in",
+      "closed": "Leads closed",
+      "closedDetail": "{won} won · {lost} lost"
+    },
     "activityFeed": {
       "title": "Recent Activity",
       "viewAll": "View all →",
@@ -402,6 +407,7 @@
       "noCustomerMessages": "No customer messages"
     },
     "composer": {
+      "outsideHint": "Sending opens your WhatsApp with the message already typed.",
       "correctHint": "Tap ✨ to fix the spelling and punctuation of your message",
       "sessionExpiredHint": "24-hour session expired. Use a template to re-engage.",
       "templates": "Templates",
@@ -3055,8 +3061,6 @@
     "forPerson": "for {name}",
     "noneOpen": "No tasks.",
     "createOne": "Create one",
-    "showDone": "Show completed ({count})",
-    "hideDone": "Hide completed ({count})",
     "editTask": "Edit task",
     "newTask": "New task",
     "task": "Task",
@@ -3173,8 +3177,7 @@
     "saveFailed": "Could not save",
     "saved": "Changes saved",
     "noChat": "No conversation with this contact yet",
-    "noChatHint": "When they message you on WhatsApp, the chat shows up here.",
-    "openWhatsApp": "Open in WhatsApp",
+    "noChatHint": "Write below. The chat appears here when they message you on WhatsApp.",
     "notFound": "This lead does not exist or you have no access.",
     "back": "Back to pipeline",
     "titleRequired": "The lead needs a title",

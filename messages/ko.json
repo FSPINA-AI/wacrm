@@ -76,6 +76,11 @@
     "retry": "다시 시도"
   },
   "Dashboard": {
+    "leads": {
+      "entered": "유입된 리드",
+      "closed": "종료된 리드",
+      "closedDetail": "성사 {won} · 실패 {lost}"
+    },
     "activityFeed": {
       "title": "최근 활동",
       "viewAll": "전체 보기 →",
@@ -402,6 +407,7 @@
       "noCustomerMessages": "고객 메시지 없음"
     },
     "composer": {
+      "outsideHint": "보내면 메시지가 입력된 상태로 WhatsApp이 열립니다.",
       "correctHint": "✨를 눌러 메시지의 맞춤법과 문장 부호를 교정하세요",
       "sessionExpiredHint": "24시간 세션이 만료되었습니다. 다시 연결하려면 템플릿을 사용하세요.",
       "templates": "템플릿",
@@ -3055,8 +3061,6 @@
     "forPerson": "{name} 담당",
     "noneOpen": "작업이 없습니다.",
     "createOne": "만들기",
-    "showDone": "완료된 작업 보기 ({count})",
-    "hideDone": "완료된 작업 숨기기 ({count})",
     "editTask": "작업 편집",
     "newTask": "새 작업",
     "task": "작업",
@@ -3173,8 +3177,7 @@
     "saveFailed": "저장하지 못했습니다",
     "saved": "변경 사항이 저장되었습니다",
     "noChat": "아직 이 연락처와의 대화가 없습니다",
-    "noChatHint": "WhatsApp으로 메시지가 오면 여기에 채팅이 표시됩니다.",
-    "openWhatsApp": "WhatsApp에서 열기",
+    "noChatHint": "아래에 작성하세요. 상대방이 WhatsApp으로 메시지를 보내면 여기에 대화가 표시됩니다.",
     "notFound": "리드가 없거나 접근 권한이 없습니다.",
     "back": "파이프라인으로 돌아가기",
     "titleRequired": "리드 제목이 필요합니다",

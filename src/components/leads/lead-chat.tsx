@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { MessageSquare } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { CONVERSATION_SELECT, normalizeConversation } from "@/lib/inbox/conversations";
@@ -13,7 +14,11 @@ import {
 } from "@/lib/inbox/optimistic-messages";
 import { useRealtime } from "@/hooks/use-realtime";
 import { MessageThread } from "@/components/inbox/message-thread";
-import type { Contact, Conversation, Message } from "@/types";
+import { MessageComposer } from "@/components/inbox/message-composer";
+import { TemplatePicker, type TemplateSendValues } from "@/components/inbox/template-picker";
+import { sendContactTemplate } from "@/lib/inbox/contact-template-send";
+import { useOwnWhatsApp } from "@/hooks/use-own-whatsapp";
+import type { Contact, Conversation, Message, MessageTemplate } from "@/types";
 import { LeadComposer, LeadNoteCard, LeadPinnedNotes, useLeadActivity } from "./lead-activity";
 
 /** The WhatsApp conversation of the lead's contact, same thread as the inbox. */
@@ -25,6 +30,8 @@ export function LeadChat({ contact }: { contact: Contact | null }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [resyncToken, setResyncToken] = useState(0);
+  const [pickingTemplate, setPickingTemplate] = useState(false);
+  const ownWhatsApp = useOwnWhatsApp(contact?.phone);
   const contactId = contact?.id;
 
   const load = useCallback(async () => {
@@ -69,8 +76,20 @@ export function LeadChat({ contact }: { contact: Contact | null }) {
     },
   });
 
+  // A template is the only message the API may open a conversation with.
+  async function sendTemplate(template: MessageTemplate, values: TemplateSendValues) {
+    if (!contactId) return;
+    try {
+      const result = await sendContactTemplate(contactId, template, values);
+      if (!result.ok) return void toast.error(result.reason);
+      await load();
+    } catch (error) {
+      console.error("[lead-chat]", error);
+      toast.error(t("saveFailed"));
+    }
+  }
+
   if (!conversation || !contact) {
-    const digits = contact?.phone?.replace(/\D/g, "");
     return (
       <div className="flex h-full flex-col bg-background bg-[url('/inbox-doodle.svg')] bg-repeat">
         <LeadPinnedNotes />
@@ -80,16 +99,25 @@ export function LeadChat({ contact }: { contact: Contact | null }) {
             <MessageSquare className="size-8 text-muted-foreground" />
             <p className="text-sm font-medium text-foreground">{t("noChat")}</p>
             <p className="max-w-sm text-xs text-muted-foreground">{t("noChatHint")}</p>
-            {digits && (
-              <a href={`https://wa.me/${digits}`} target="_blank" rel="noreferrer" className="mt-1 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-                {t("openWhatsApp")}
-              </a>
-            )}
           </div>
         )}
         {lead?.notes.filter((n) => !n.pinned_at).map((note) => <LeadNoteCard key={note.id} note={note} />)}
         </div>
-        <LeadComposer />
+        <LeadComposer>
+          {ownWhatsApp.send && (
+            // Free text and files need a customer message first; until then
+            // text goes out through the agent's own WhatsApp.
+            <MessageComposer
+              sessionExpired
+              onSendOutside={ownWhatsApp.send}
+              onSend={() => {}}
+              onSendMedia={() => {}}
+              onSendInteractive={() => {}}
+              onOpenTemplates={() => setPickingTemplate(true)}
+            />
+          )}
+        </LeadComposer>
+        <TemplatePicker open={pickingTemplate} onOpenChange={setPickingTemplate} onSelect={(template, values) => void sendTemplate(template, values)} />
       </div>
     );
   }
